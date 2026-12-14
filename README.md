@@ -27,7 +27,18 @@ adversarial step**, so the system's answer is built only from claims that surviv
 
 ![Progress](docs/images/dashboard-progress.png)
 
-<!-- RESULT_SCREENSHOTS -->
+| Research answer and evidence summary | Claim traceability (passage, location, checks) |
+|---|---|
+| ![Results](docs/images/dashboard-results.png) | ![Claims](docs/images/dashboard-claims.png) |
+
+**Publication details**: extracted study information, per-claim verification, abstract and full text.
+
+![Publication](docs/images/dashboard-publication.png)
+
+<details><summary>Full results page</summary>
+
+![Full results page](docs/images/dashboard-full.png)
+</details>
 
 The screenshots come from a real run of the app (Qwen3.8-27B via Groq, embeddings on a laptop CPU).
 Nothing in them is mocked or hard-coded.

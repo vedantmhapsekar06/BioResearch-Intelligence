@@ -178,7 +178,20 @@ single LLM call with the whole abstract and no rules.
 
 ### Actual results
 ### 7.1 Actual results
-_None recorded yet. The benchmark runs are pending (free-tier request budget). Nothing here is an expectation._
+_Benchmark runs (claims.json, retrieval, answers): none recorded yet; pending because of the free-tier request budget._
+
+**Live end-to-end runs (2026-12-14, `groq:qwen/qwen3.8-27b`, observations, not benchmark results):**
+- Q "effects of anti-amyloid monoclonal antibodies such as lecanemab": 6 papers (5 OA full text), 21 claims,
+  21 VERIFIED, 3 replicated findings, evidence strength *moderate*, about 12 min (rate-limit pacing). The
+  answer surfaced the disagreement between a Cochrane review (little to no cognitive difference) and the
+  other meta-analyses. Concern: the 21/21 verification rate suggests the verifier may be lenient on
+  faithful paraphrases of review abstracts; the claim benchmark is needed to quantify this.
+- First attempt of the same run: 2/6 papers failed extraction (Groq JSON-mode truncation at 800 tokens,
+  and "Failed to generate JSON"). Fixed with a plain-text JSON fallback and a brevity rule.
+- Earlier run before rate limiting: 8 of 19 claims became UNVERIFIABLE because of HTTP 429s (1,000 output
+  tokens/min on the free tier). Fixed with the client-side `TokenBudget` and per-paper batched verification.
+- Europe PMC search returned 503 or timed out on long boolean queries in every run; PubMed alone supplied
+  the papers, and the UI shows the warning.
 
 ---
 
@@ -223,5 +236,9 @@ _None recorded yet. The benchmark runs are pending (free-tier request budget). N
 | 8 GitHub & docs | ✅ README, BRAIN.md, public repository |
 
 ### Change log
+- **2026-12-14** — Free-tier hardening: `TokenBudget` (sliding 60 s TPM/OTPM window), per-call `max_tokens`,
+  verifier judges all claims of a paper in **one** call (retrieval and rules still per claim; this cuts a
+  6-paper run from ~25 to ~14 requests, given Groq's 100 requests/day), JSON-mode fallback, similarity rule exempts claims whose
+  numbers are all found in the source, causal regex no longer matches inside hyphenated terms ("Aβ-induced").
 - **2026-12-14** — **LLM provider changed** from local Ollama `llama3.2:3b` to a configurable provider layer (`agents.ChatLLM`): default Groq `qwen/qwen3.8-27b` (the originally planned `qwen/qwen3-32b` is no longer served by Groq), alternative Gemini `gemini-2.5-flash`, local Ollama still supported. Reason: the project is published on GitHub and should run for anyone without a 4 GB GPU, and the 3B model's extraction quality was the weakest part of the pipeline. Qwen3's `<think>` reasoning is disabled (`reasoning_effort=none`) and stripped if present. Embeddings stay local (Sentence-Transformers).
 - **2026-12-14** — Initial build of all phases in one pass (user approved skipping per-phase approval gates).
