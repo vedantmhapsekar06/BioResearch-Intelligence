@@ -1,0 +1,227 @@
+# BRAIN.md — BioResearch Intelligence engineering knowledge base
+
+> Single source of truth for **why** the system is built the way it is.
+> Rules: read before significant changes · record reasoning, not only choices · never delete a past
+> decision (supersede it and say why) · never mark unimplemented work as done · keep measured results
+> separate from expectations.
+
+---
+
+## 1. Project identity
+
+| | |
+|---|---|
+| **Name** | BioResearch Intelligence |
+| **Domain** | Alzheimer's disease (AD) research literature |
+| **Objective** | Answer an AD research question with an evidence report in which every claim can be traced to a passage of a real publication and has been independently checked. |
+| **Problem** | Researchers manually search, extract and cross-check findings; LLM summarisers add a new failure mode: fluent conclusions that are not in, or contradict, the source. |
+| **Core contribution** | Separation of *extraction* from *independent verification*, with deterministic guards (numeric, causal-language, retrieval-similarity) that can only make a verdict more conservative, plus rule-based (not LLM-confidence-based) grading of evidence strength. |
+
+---
+
+## 2. Architecture decisions
+
+### 2.1 Why multi-agent
+A single "retrieve-then-generate" call cannot audit itself: the same context and the same model that
+wrote a claim would be asked to check it. Splitting work into agents with **different inputs** gives a
+real independence property: the verifier never receives the extractor's reasoning or context window,
+only the claim statement, and it re-retrieves evidence from the original paper on its own.
+
+### 2.2 Why exactly three agents (+ orchestrator)
+| Agent | Distinct because… |
+|---|---|
+| Literature Discovery | Works on *the question*, talks to external APIs, has no paper-level reasoning. |
+| Evidence Extraction | Works on *one paper at a time*, produces structured records; must be allowed to be wrong. |
+| Evidence Verification | Works on *one claim against one source*, adversarial to extraction. |
+
+More agents (e.g. separate "statistics agent", "synthesis agent") were rejected: they would share inputs
+with an existing agent and add LLM calls on a small local model without adding an independence
+property. Cross-study synthesis is mostly deterministic (clustering + rules), so it lives in the orchestrator.
+
+### 2.3 Why LangGraph
+Needed: shared typed state, conditional edges (refine search / early exit), loops (search rounds),
+and observable node boundaries for progress reporting. LangGraph gives exactly this with a small API.
+See §3 for alternatives.
+
+### 2.4 Communication and shared state
+- Agents exchange **Pydantic objects only** (`backend/schemas.py`): `Publication`, `EvidenceRecord`
+  (+ `Claim`), `VerificationResult`, `Synthesis`, `ResearchReport`.
+- LangGraph state = `ResearchState` TypedDict in `orchestrator.py` (question, round, concepts, plan,
+  publications, evidence, verifications, synthesis, report, warnings).
+- Progress is pushed via a callback passed in the LangGraph `config` (not stored in state), so the
+  API can show real stage status without coupling agents to HTTP.
+
+### 2.5 Graph and conditional routing
+```
+discover ──(<3 papers and round<3)──> refine ──> discover        (broaden query)
+   ├──(0 papers after 3 rounds)────> report  (insufficient)
+   └──> extract ──(no claims)──────> report
+           └──> verify ──(no VERIFIED/PARTIAL)──> report (insufficient)
+                   └──> synthesize ──> report ──> END
+```
+Search rounds: 1 = all concepts AND-ed; 2 = first two concepts; 3 = any concept (OR).
+
+---
+
+## 3. Technology decisions
+
+| Technology | Why chosen | Alternatives considered | Why not | Limitations |
+|---|---|---|---|---|
+| **Python 3.11** | Ecosystem for NLP/ML; all libs below support it | — | — | — |
+| **LangChain (core + langchain-openai + langchain-ollama)** | Uniform chat-model interface; provider switched by config | Raw HTTP clients; LlamaIndex | Raw HTTP loses portability; LlamaIndex is RAG-centric and heavier | Only `ChatOpenAI`/`ChatOllama` + message types are used — deliberately thin |
+| **LangGraph** | Typed state, conditional edges, loops | Plain Python control flow; CrewAI; AutoGen | Plain code works but gives no graph structure to document/inspect; CrewAI/AutoGen encourage free-form agent chat, which hurts traceability | Adds a dependency; graph is small |
+| **LLM: Groq-hosted Qwen3.8-27B (default since 2026-12-14)** | Open-weight Qwen model on a free API tier (check the model card for its license); far stronger JSON/instruction following than a 3B local model; fast; no GPU needed, so anyone who clones the repo can run it | Gemini 2.5 Flash (free tier) · local Ollama llama3.2:3b · paid OpenAI/Anthropic | Gemini kept as a supported alternative (`LLM_PROVIDER=gemini`); local 3B kept for offline use; paid APIs violate the no-paid-dependency constraint | Needs a free key; rate limits (client retries with backoff); question and paper text leave the machine |
+| ~~Ollama + llama3.2:3b (default)~~ **superseded**, still supported as `LLM_PROVIDER=ollama` | Free, local, runs on a 4 GB laptop GPU; Llama 3.2 Community License permits research use | Llama 3.1 8B, Qwen2.5 7B, Mistral 7B, BioMistral | 7–8B models do not fit 4 GB VRAM at usable speed; BioMistral is weaker at JSON instruction following | 3B model makes extraction/verification errors — this is why deterministic guards exist. Configurable via `LLM_MODEL`. |
+| **PubMed E-utilities** | Authoritative biomedical index, structured XML abstracts, free | Semantic Scholar | Rate-limited without key; less structured abstracts | 3 req/s without API key — enforced in `RateLimitedClient` |
+| **Europe PMC REST** | Adds OA flags, PMCID, and **full-text JATS XML** | CORE, Unpaywall | Unpaywall needs email + gives PDFs only; CORE coverage noisier | Full text only for the OA subset |
+| **OpenAlex** | *Not implemented* (optional in spec) | — | PubMed + Europe PMC already cover AD biomedical literature; OpenAlex would add citation counts, which we deliberately do not use for relevance | Possible future work |
+| **PyMuPDF** | Fast PDF text extraction with page/block positions → source locations | pdfplumber, pypdf | Slower / weaker layout | Used only as fallback when JATS XML is missing |
+| **Sentence-Transformers `all-MiniLM-L6-v2`** | Small (80 MB), fast on CPU, good general semantic similarity | PubMedBERT-based models, BGE | Bigger/slower; marginal gain for ranking 20–40 abstracts | Not biomedical-specialised; configurable via `EMBEDDING_MODEL` |
+| **FAISS (IndexFlatIP)** | Exact cosine search, zero config, local | Chroma, Qdrant, pgvector | Persistent DB unnecessary: indexes are per-question and tiny | Rebuilt per request (cheap at this size) |
+| **FastAPI** | Async-friendly, Pydantic-native, auto OpenAPI docs | Flask, Django | Flask lacks Pydantic integration; Django far too heavy | In-memory job store (lost on restart) |
+| **HTML/CSS/vanilla JS** | Required; no build step; easy to audit | React/Vue/Streamlit | Excluded by project constraints | Manual DOM rendering |
+| **Pydantic v2** | Validation at every agent boundary | dataclasses, marshmallow | No validation / less ergonomic | — |
+| **Pytest** | Standard | unittest | More boilerplate | — |
+
+---
+
+## 4. Agent design
+
+### 4.1 Literature Discovery Agent (`agents.LiteratureDiscoveryAgent`)
+- **Input:** question, `max_papers`, search round, (cached) concepts.
+- **LLM role:** split question into 2–3 concepts with ≤3 synonyms each (`DISCOVERY_PROMPT`, JSON).
+  Fallback on failure: stop-word-filtered keywords.
+- **Deterministic:** boolean query construction; PubMed + Europe PMC (abstract required, preprints
+  excluded); dedup; ranking = `0.7·cosine(question, title+abstract) + 0.3·keyword coverage`, ×0.5 if no
+  abstract; relevance floor 0.30 (no padding with off-topic papers); OA full text attached.
+- **Output:** `SearchPlan`, `list[Publication]` (with located `passages`), warnings.
+- **Boundary:** never judges scientific content.
+
+### 4.2 Evidence Extraction Agent (`agents.EvidenceExtractionAgent`)
+- **Input:** one `Publication` (abstract + up to ~7k chars of prioritised full-text sections: results,
+  conclusion, discussion, methods, limitations).
+- **LLM role:** fill the extraction schema; 2–4 claims each with a verbatim quote (`EXTRACTION_PROMPT`).
+- **Deterministic:** "Not reported"/"unknown"/"n/a" → `null`; sample size coerced to positive int or
+  `null`; study category by **rules** over publication types + text (RCT, observational, animal,
+  in-vitro, review, computational) — more reliable than a 3B model; quote located in passages to record
+  `quote_location`. A non-null sample size is turned into an explicit `sample_size` claim so it gets verified.
+- **Boundary:** may be wrong; correctness is not its job.
+
+### 4.3 Evidence Verification Agent (`agents.EvidenceVerificationAgent`)
+- **Input:** claim *statement only* + the original `Publication`.
+- **Independence:** builds its **own** FAISS index over the paper's passages and retrieves top-4 by the
+  claim text, plus any passage containing the claim's numbers. The extractor's quote is *not* given to
+  the LLM; it is only checked as a diagnostic (`extractor_quote_found`).
+- **LLM role:** judge claim vs. numbered passages → status, passage, explanation, corrected interpretation.
+- **Deterministic rules (`reconcile`) — may only make verdicts more conservative:**
+  1. All claim numbers absent from source and best passage has other numbers → `CONTRADICTED`;
+     absent with no competing numbers → `UNSUPPORTED`; some absent → `PARTIALLY_VERIFIED`.
+  2. `VERIFIED` + causal wording + observational design → `PARTIALLY_VERIFIED` (+ "associated with" rewrite).
+  3. `VERIFIED` but best retrieval similarity < 0.25 → `UNSUPPORTED`.
+  4. No source text → `UNVERIFIABLE`. Abstract-only verification is labelled as such.
+- **Output:** `VerificationResult` with passage, location, explanation, checks, raw LLM verdict.
+
+### 4.4 Orchestrator (`orchestrator.Orchestrator`)
+- LangGraph graph (§2.5), progress callbacks, warnings aggregation.
+- **Synthesis** (deterministic): cluster usable claims (VERIFIED/PARTIAL; partial ones use the
+  corrected interpretation) by embedding cosine ≥ 0.70 → multi-study / single-study / conflicting
+  (opposite polarity across papers). Methodological differences (study types, sample-size spread,
+  outcome measures), evidence gaps (no RCT, no human studies, missing n, abstract-only, rejected claims,
+  few papers), per-study limitations, comparison table.
+- **Evidence strength (rules, not LLM confidence):** insufficient (no verified claim) · limited ·
+  moderate (≥2 human studies & ≥1 replicated finding) · substantial (≥3 human incl. an RCT, ≥2
+  replicated findings, no conflicts). Conflicts cap at moderate.
+- **Answer:** one LLM call over the synthesis only (`ANSWER_PROMPT`); citations to non-existent labels
+  are stripped and reported; uncited sentences are flagged.
+
+---
+
+## 5. Data schema decisions
+- All models in `backend/schemas.py`. Missing data = `None`/`[]`, never a placeholder string in data
+  (UI renders "Not reported").
+- **Verification statuses:** `VERIFIED`, `PARTIALLY_VERIFIED`, `UNSUPPORTED`, `CONTRADICTED`, `UNVERIFIABLE`.
+- **Provenance:** every `Passage` has a `location` string: `Abstract: <Section>`,
+  `Full text: <Section > Subsection> ¶n`, or `Full text (PDF): page p, block b`. Claims carry
+  `publication_id` (`PMID:…`), verifications carry `supporting_passage` + `source_location` +
+  `evidence_basis` (full_text/abstract/none).
+- **Citation labels:** `P1…Pn` assigned in ranked order, mapped in `ResearchReport.citation_labels`.
+
+---
+
+## 6. Research & scientific decisions
+- **Relevance:** semantic similarity + keyword coverage; citation counts / journal prestige are
+  intentionally not used (they measure popularity, not relevance).
+- **Full text vs abstract:** full text used when OA; verification on abstract-only papers is allowed but
+  always labelled, and the UI shows "Abstract only".
+- **Correlation vs causation:** enforced in three places — extraction prompt, verifier rule 2, answer prompt.
+- **Conflicts** are kept as first-class output, never averaged away.
+- **More papers ≠ stronger evidence:** strength depends on study type, replication and conflicts.
+- **Uncertainty communication:** rule-based strength + reason string, evidence gaps, warnings,
+  per-claim status pills, "abstract only" badges.
+
+---
+
+## 7. Evaluation decisions
+
+### Planned design
+| Component | Metric | Implementation |
+|---|---|---|
+| Discovery | P@K, pooled R@K, MRR | `evaluation.run_retrieval`; judgments in `data/benchmark/relevance_judgments.json` |
+| Extraction | P/R/F1 (set), numeric accuracy | metric functions implemented; **gold extraction set not yet built** |
+| Verification | accuracy, per-class P/R/F1, macro-F1, false-acceptance rate | `evaluation.run_verification` on `claims.json` (21 claims, 3 papers) |
+| Citations | validity, sentence coverage, numeric grounding | `evaluation.citation_metrics` |
+| Final answer | correctness, completeness, evidence coverage | human scoring placeholders in `answers.json` |
+
+Baselines: **Basic LLM** (no retrieval), **Conventional RAG** (raw-question search, chunk → FAISS
+top-8 → one LLM call, no verification), **Proposed system**. Plus an ablation for verification:
+single LLM call with the whole abstract and no rules.
+
+### Actual results
+### 7.1 Actual results
+_None recorded yet. The benchmark runs are pending (free-tier request budget). Nothing here is an expectation._
+
+---
+
+## 8. Engineering trade-offs
+
+| Decision | Reasoning | Alternatives | + | − | Consequence |
+|---|---|---|---|---|---|
+| Deterministic guards around LLM verdicts | 3B model over-accepts claims | Bigger model; trust LLM | Cheap, auditable, testable | Rules are heuristic (e.g. number matching ignores units) | Verdicts can only become stricter, never laxer |
+| Rule-based study classification | Publication types are curated metadata | LLM classification | Reproducible | Misses designs not in rules → `unknown` | Shown in UI as a label, not a judgement |
+| Synthesis in orchestrator, mostly deterministic | Avoid a 4th agent; reproducibility | LLM synthesis agent | Testable offline | Clustering threshold is a heuristic | Conflicts detected by negation polarity only |
+| In-memory jobs + polling | Single local user | WebSockets, Redis | Simple | Lost on restart | Fine for a prototype |
+| One job at a time | One local GPU | Parallel jobs | Predictable latency | Queueing | `MAX_CONCURRENT_JOBS` env var |
+| Disk cache of API responses | Rate limits, reproducible evaluation | No cache | Fast re-runs | Stale results | `DISABLE_CACHE=1` |
+| Sequential per-paper LLM calls | Local GPU is the bottleneck | Async batch | Simple | Slow (minutes per question) | Progress UI shows per-paper status |
+
+---
+
+## 9. Known issues and limitations
+- LLM errors: extraction can miss or paraphrase; verification explanations can be shallow (worse with the local 3B model).
+- Free API tiers (Groq/Gemini) are rate-limited; a 6-paper run makes ~30 calls and may be slowed by retries.
+- Number matching is lexical (no unit/rounding awareness: "45%" vs "0.45" is a mismatch).
+- Conflict detection relies on negation words; it misses quantitative disagreements.
+- Full text only for the Europe PMC open-access subset; PDF fallback is best-effort.
+- Study-type rules can misclassify (e.g. a review mentioning mice → `animal` is avoided only because
+  review is checked first).
+- OpenAlex not integrated. Gold extraction dataset not yet built. Human answer scoring not yet done.
+- Benchmarks were constructed by the developer with AI assistance — not reviewed by a domain expert.
+
+---
+
+## 10. Development progress
+
+| Phase | Status |
+|---|---|
+| 1 Architecture & planning | ✅ done (this document) |
+| 2 Literature retrieval | ✅ PubMed, Europe PMC, full text (JATS + PDF fallback), dedup, ranking |
+| 3 Agents | ✅ three agents with independent prompts and guards |
+| 4 Orchestration | ✅ LangGraph graph, routing, synthesis, answer |
+| 5 Backend | ✅ FastAPI job API + static frontend |
+| 6 Frontend | ✅ dashboard, live stages, comparison table, traceable claims, publication drawer |
+| 7 Evaluation | 🟡 framework, benchmarks and baselines implemented; runs pending (§7.1) |
+| 8 GitHub & docs | ✅ README, BRAIN.md, public repository |
+
+### Change log
+- **2026-12-14** — **LLM provider changed** from local Ollama `llama3.2:3b` to a configurable provider layer (`agents.ChatLLM`): default Groq `qwen/qwen3.8-27b` (the originally planned `qwen/qwen3-32b` is no longer served by Groq), alternative Gemini `gemini-2.5-flash`, local Ollama still supported. Reason: the project is published on GitHub and should run for anyone without a 4 GB GPU, and the 3B model's extraction quality was the weakest part of the pipeline. Qwen3's `<think>` reasoning is disabled (`reasoning_effort=none`) and stripped if present. Embeddings stay local (Sentence-Transformers).
+- **2026-12-14** — Initial build of all phases in one pass (user approved skipping per-phase approval gates).

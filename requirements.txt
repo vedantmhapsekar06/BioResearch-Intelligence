@@ -1,0 +1,24 @@
+# Core
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.7
+httpx>=0.27
+python-dotenv>=1.0
+
+# Agents and orchestration
+langchain-core>=0.3
+langchain-openai>=0.2     # Groq (Qwen3) and Gemini through their OpenAI-compatible APIs
+langchain-ollama>=0.2     # optional fully-local mode (LLM_PROVIDER=ollama)
+langgraph>=0.2
+
+# Retrieval and document processing
+sentence-transformers>=3.0
+faiss-cpu>=1.8
+pymupdf>=1.24
+numpy>=1.26
+
+# Testing
+pytest>=8.0
+
+# CPU-only PyTorch is enough (embeddings run on CPU). For a smaller/faster install:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu

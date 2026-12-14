@@ -1,0 +1,13 @@
+{
+  "description": "Research-question benchmark. known_relevant_pmids are landmark papers whose PMIDs were checked against PubMed; they are a minimum gold set, not an exhaustive one. Retrieved papers from every system are pooled and judged in relevance_judgments.json.",
+  "questions": [
+    {"id": "Q1", "question": "What are the effects of anti-amyloid monoclonal antibodies such as lecanemab on cognitive decline in early Alzheimer's disease?",
+     "known_relevant_pmids": ["36449413", "37459141"], "scenario": "many_papers"},
+    {"id": "Q2", "question": "Does plasma phosphorylated tau 217 accurately detect Alzheimer's disease pathology?",
+     "known_relevant_pmids": ["32722745"], "scenario": "many_papers"},
+    {"id": "Q3", "question": "What is the relationship between amyloid-beta accumulation and cognitive decline in Alzheimer's disease?",
+     "known_relevant_pmids": [], "scenario": "many_papers"},
+    {"id": "Q4", "question": "Does intranasal oxytocin combined with lithium microdosing improve olfactory memory in Alzheimer's disease patients?",
+     "known_relevant_pmids": [], "scenario": "few_or_no_papers"}
+  ]
+}

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BioResearch Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#e8f1fb"/><path d="M10 7c6 4 6 14 12 18M22 7c-6 4-6 14-12 18M11.5 11h9M10.5 16h11M11.5 21h9" stroke="#1f5fa8" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
+      <div>
+        <div class="brand-name">BioResearch Intelligence</div>
+        <div class="brand-sub">Evidence-grounded Alzheimer's disease research</div>
+      </div>
+    </div>
+    <div id="health" class="health" title="Local model status"><span class="dot"></span><span id="health-text">Checking model…</span></div>
+  </header>
+
+  <main class="container">
+    <!-- A. Question / dashboard -->
+    <section class="card hero" id="ask">
+      <h1>Ask a research question</h1>
+      <p class="muted">Three independent agents search PubMed and Europe PMC, extract structured evidence,
+        and verify every claim against the original paper before an answer is written.</p>
+      <form id="research-form">
+        <textarea id="question" rows="3" maxlength="500" required
+          placeholder="e.g. What is the relationship between amyloid-beta accumulation and cognitive decline in Alzheimer's disease?"></textarea>
+        <div class="form-row">
+          <label class="inline">Papers
+            <select id="max-papers"><option>4</option><option selected>6</option><option>8</option><option>10</option></select>
+          </label>
+          <label class="inline check"><input type="checkbox" id="full-text" checked> Use open-access full text</label>
+          <button type="submit" class="btn primary" id="submit-btn">Analyze Research</button>
+        </div>
+      </form>
+      <div class="examples">
+        <span class="label">Suggested questions</span>
+        <div id="examples" class="chips"></div>
+      </div>
+    </section>
+
+    <section class="card workflow" id="workflow-overview">
+      <h2>Research workflow</h2>
+      <ol class="flow">
+        <li><span class="num">1</span><b>Literature Discovery</b><small>Query expansion · PubMed + Europe PMC · dedup · embedding ranking</small></li>
+        <li><span class="num">2</span><b>Evidence Extraction</b><small>Design, population, n, biomarkers, outcomes, statistics, limitations</small></li>
+        <li><span class="num">3</span><b>Evidence Verification</b><small>Independent re-reading of the source · numeric &amp; causal checks</small></li>
+        <li><span class="num">4</span><b>Cross-Study Synthesis</b><small>Replication, conflicts, methodological differences, gaps</small></li>
+        <li><span class="num">5</span><b>Report Generation</b><small>Cited answer using verified evidence only</small></li>
+      </ol>
+    </section>
+
+    <!-- B. Processing -->
+    <section class="card hidden" id="progress">
+      <div class="section-head">
+        <h2>Research in progress</h2>
+        <span class="muted small" id="elapsed"></span>
+      </div>
+      <p class="question-echo" id="progress-question"></p>
+      <ol class="stages" id="stages"></ol>
+      <details class="log"><summary>Workflow log</summary><pre id="log"></pre></details>
+    </section>
+
+    <!-- C. Results -->
+    <section id="results" class="hidden">
+      <div class="card answer-card">
+        <div class="section-head">
+          <h2>Research answer</h2>
+          <span class="strength" id="strength"></span>
+        </div>
+        <p class="question-echo" id="result-question"></p>
+        <div class="answer" id="answer"></div>
+        <p class="muted small" id="strength-reason"></p>
+        <div id="warnings"></div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Evidence summary</h3>
+          <div id="themes"></div>
+        </div>
+        <div class="card">
+          <h3>Agreement &amp; disagreement</h3>
+          <div id="conflicts"></div>
+          <h3 class="mt">Methodological differences</h3>
+          <ul id="methods" class="plain"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-head"><h3>Study comparison</h3><span class="muted small">Click a row for publication details</span></div>
+        <div class="table-wrap"><table id="comparison"></table></div>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <h3>Extracted claims &amp; verification</h3>
+          <div class="filters" id="status-filters"></div>
+        </div>
+        <div id="claims"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card"><h3>Evidence gaps</h3><ul id="gaps" class="plain"></ul></div>
+        <div class="card"><h3>Research limitations</h3><ul id="limitations" class="plain"></ul></div>
+      </div>
+
+      <div class="card">
+        <h3>References</h3>
+        <ol id="references" class="refs"></ol>
+        <p class="muted small" id="search-plan"></p>
+      </div>
+    </section>
+  </main>
+
+  <!-- D. Publication details -->
+  <div class="drawer-backdrop hidden" id="drawer-backdrop"></div>
+  <aside class="drawer hidden" id="drawer" aria-label="Publication details">
+    <button class="drawer-close" id="drawer-close" aria-label="Close">×</button>
+    <div id="drawer-body"></div>
+  </aside>
+
+  <footer class="footer muted small">
+    Research prototype. Answers are written by an open-weight LLM (Qwen via Groq by default) from verified passages only; they are not
+    medical advice and may still contain errors — always read the cited sources.
+  </footer>
+  <script src="/static/script.js"></script>
+</body>
+</html>

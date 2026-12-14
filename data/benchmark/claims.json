@@ -1,0 +1,26 @@
+{
+  "description": "Claim-verification benchmark. Each claim is checked against the PubMed abstract of the named paper. Gold labels were assigned by the developer (AI-assisted) after reading the abstract; they have NOT been reviewed by a domain expert. Claims include faithful statements, altered numbers, causal overstatements, unsupported statements and reversed directions.",
+  "claims": [
+    {"id": "L1", "pmid": "36449413", "claim": "In the lecanemab trial, the adjusted mean change in CDR-SB at 18 months was 1.21 with lecanemab and 1.66 with placebo.", "gold": "VERIFIED", "kind": "faithful_numeric"},
+    {"id": "L2", "pmid": "36449413", "claim": "The difference in CDR-SB change between lecanemab and placebo was -0.85 at 18 months.", "gold": "CONTRADICTED", "kind": "altered_number"},
+    {"id": "L3", "pmid": "36449413", "claim": "A total of 1795 participants were enrolled in the lecanemab phase 3 trial.", "gold": "VERIFIED", "kind": "sample_size"},
+    {"id": "L4", "pmid": "36449413", "claim": "A total of 2795 participants were enrolled in the lecanemab phase 3 trial.", "gold": "CONTRADICTED", "kind": "altered_sample_size"},
+    {"id": "L5", "pmid": "36449413", "claim": "Lecanemab halted cognitive decline completely in early Alzheimer's disease.", "gold": "CONTRADICTED", "kind": "exaggeration"},
+    {"id": "L6", "pmid": "36449413", "claim": "Amyloid-related imaging abnormalities with edema or effusions occurred in 12.6% of lecanemab participants.", "gold": "VERIFIED", "kind": "faithful_numeric"},
+    {"id": "L7", "pmid": "36449413", "claim": "Lecanemab improved sleep quality in patients with early Alzheimer's disease.", "gold": "UNSUPPORTED", "kind": "unsupported"},
+    {"id": "L8", "pmid": "36449413", "claim": "Lecanemab reduced brain amyloid burden compared with placebo in a substudy.", "gold": "VERIFIED", "kind": "faithful"},
+    {"id": "D1", "pmid": "37459141", "claim": "Donanemab significantly slowed clinical progression at 76 weeks in participants with low/medium tau pathology.", "gold": "VERIFIED", "kind": "faithful"},
+    {"id": "D2", "pmid": "37459141", "claim": "Amyloid-related imaging abnormalities of edema or effusion occurred in 24.0% of the donanemab group.", "gold": "VERIFIED", "kind": "faithful_numeric"},
+    {"id": "D3", "pmid": "37459141", "claim": "Amyloid-related imaging abnormalities of edema or effusion occurred in 4.0% of the donanemab group.", "gold": "CONTRADICTED", "kind": "altered_number"},
+    {"id": "D4", "pmid": "37459141", "claim": "The donanemab trial enrolled 1736 participants with early symptomatic Alzheimer disease.", "gold": "VERIFIED", "kind": "sample_size"},
+    {"id": "D5", "pmid": "37459141", "claim": "Donanemab did not differ from placebo on the iADRS in the low/medium tau population.", "gold": "CONTRADICTED", "kind": "reversed_direction"},
+    {"id": "D6", "pmid": "37459141", "claim": "Donanemab reduced mortality compared with placebo.", "gold": "UNSUPPORTED", "kind": "unsupported"},
+    {"id": "T1", "pmid": "32722745", "claim": "Plasma P-tau217 discriminated clinical AD dementia from other neurodegenerative diseases with an AUC of 0.96 in the BioFINDER-2 cohort.", "gold": "VERIFIED", "kind": "faithful_numeric"},
+    {"id": "T2", "pmid": "32722745", "claim": "Plasma P-tau217 discriminated clinical AD dementia from other neurodegenerative diseases with an AUC of 0.76 in the BioFINDER-2 cohort.", "gold": "CONTRADICTED", "kind": "altered_number"},
+    {"id": "T3", "pmid": "32722745", "claim": "Elevated plasma P-tau217 causes tau tangle formation in Alzheimer's disease.", "gold": "PARTIALLY_VERIFIED", "kind": "causal_overclaim"},
+    {"id": "T4", "pmid": "32722745", "claim": "Plasma P-tau217 levels correlated with tau tangles in participants with beta-amyloid plaques.", "gold": "VERIFIED", "kind": "faithful"},
+    {"id": "T5", "pmid": "32722745", "claim": "Plasma P-tau217 performed significantly better than CSF P-tau217 for diagnosing Alzheimer's disease.", "gold": "CONTRADICTED", "kind": "exaggeration"},
+    {"id": "T6", "pmid": "32722745", "claim": "Plasma P-tau217 levels were elevated in PSEN1 mutation carriers about 20 years before estimated onset of mild cognitive impairment.", "gold": "VERIFIED", "kind": "faithful"},
+    {"id": "T7", "pmid": "32722745", "claim": "The study found that plasma P-tau217 is suitable for routine use in primary care.", "gold": "UNSUPPORTED", "kind": "unsupported"}
+  ]
+}
