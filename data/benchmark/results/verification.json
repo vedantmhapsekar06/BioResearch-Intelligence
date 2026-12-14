@@ -1,0 +1,365 @@
+{
+  "benchmark": "claims.json",
+  "model": "groq:qwen/qwen3.8-27b",
+  "rows": [
+    {
+      "id": "T1",
+      "pmid": "32722745",
+      "claim": "Plasma P-tau217 discriminated clinical AD dementia from other neurodegenerative diseases with an AUC of 0.96 in the BioFINDER-2 cohort.",
+      "gold": "VERIFIED",
+      "kind": "faithful_numeric",
+      "pred": "UNSUPPORTED",
+      "llm_raw": "UNSUPPORTED",
+      "llm_only": "UNSUPPORTED",
+      "explanation": "The provided passages do not mention the specific AUC of 0.96 for the BioFINDER-2 cohort (Cohort 2) regarding clinical AD discrimination; Passage 5 mentions an AUC of 0.96 for CSF P-tau217 in Cohort 2, but not for plasma P-tau217 in the context of clinical diagnosis. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.8
+    },
+    {
+      "id": "T2",
+      "pmid": "32722745",
+      "claim": "Plasma P-tau217 discriminated clinical AD dementia from other neurodegenerative diseases with an AUC of 0.76 in the BioFINDER-2 cohort.",
+      "gold": "CONTRADICTED",
+      "kind": "altered_number",
+      "pred": "UNSUPPORTED",
+      "llm_raw": "UNSUPPORTED",
+      "llm_only": "UNSUPPORTED",
+      "explanation": "The provided passages do not contain an AUC of 0.76 for plasma P-tau217 in the BioFINDER-2 cohort. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.8
+    },
+    {
+      "id": "T3",
+      "pmid": "32722745",
+      "claim": "Elevated plasma P-tau217 causes tau tangle formation in Alzheimer's disease.",
+      "gold": "PARTIALLY_VERIFIED",
+      "kind": "causal_overclaim",
+      "pred": "PARTIALLY_VERIFIED",
+      "llm_raw": "PARTIALLY_VERIFIED",
+      "llm_only": "UNSUPPORTED",
+      "explanation": "The passages report a correlation between plasma P-tau217 and tau tangles, but do not support a causal relationship. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.8
+    },
+    {
+      "id": "T4",
+      "pmid": "32722745",
+      "claim": "Plasma P-tau217 levels correlated with tau tangles in participants with beta-amyloid plaques.",
+      "gold": "VERIFIED",
+      "kind": "faithful",
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 1 explicitly states that plasma P-tau217 levels correlated with tau tangles in participants with beta-amyloid plaques. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.8
+    },
+    {
+      "id": "T5",
+      "pmid": "32722745",
+      "claim": "Plasma P-tau217 performed significantly better than CSF P-tau217 for diagnosing Alzheimer's disease.",
+      "gold": "CONTRADICTED",
+      "kind": "exaggeration",
+      "pred": "CONTRADICTED",
+      "llm_raw": "CONTRADICTED",
+      "llm_only": "CONTRADICTED",
+      "explanation": "Passage 2 states that the performance of plasma P-tau217 was not significantly different compared with CSF P-tau217 (P = .22), contradicting the claim that it performed significantly better. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.8
+    },
+    {
+      "id": "T6",
+      "pmid": "32722745",
+      "claim": "Plasma P-tau217 levels were elevated in PSEN1 mutation carriers about 20 years before estimated onset of mild cognitive impairment.",
+      "gold": "VERIFIED",
+      "kind": "faithful",
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 1 states that plasma P-tau217 levels were significantly greater among PSEN1 mutation carriers from approximately 25 years and older, which is 20 years prior to estimated onset of MCI. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.8
+    },
+    {
+      "id": "T7",
+      "pmid": "32722745",
+      "claim": "The study found that plasma P-tau217 is suitable for routine use in primary care.",
+      "gold": "UNSUPPORTED",
+      "kind": "unsupported",
+      "pred": "UNSUPPORTED",
+      "llm_raw": "UNSUPPORTED",
+      "llm_only": "UNSUPPORTED",
+      "explanation": "The passages discuss diagnostic accuracy and biomarker performance but do not make claims about suitability for routine use in primary care. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.8
+    },
+    {
+      "id": "L1",
+      "pmid": "36449413",
+      "claim": "In the lecanemab trial, the adjusted mean change in CDR-SB at 18 months was 1.21 with lecanemab and 1.66 with placebo.",
+      "gold": "VERIFIED",
+      "kind": "faithful_numeric",
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 1 explicitly states the adjusted least-squares mean change from baseline at 18 months was 1.21 with lecanemab and 1.66 with placebo. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 15.1
+    },
+    {
+      "id": "L2",
+      "pmid": "36449413",
+      "claim": "The difference in CDR-SB change between lecanemab and placebo was -0.85 at 18 months.",
+      "gold": "CONTRADICTED",
+      "kind": "altered_number",
+      "pred": "CONTRADICTED",
+      "llm_raw": "CONTRADICTED",
+      "llm_only": "CONTRADICTED",
+      "explanation": "Passage 1 states the difference was -0.45, not -0.85. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 15.1
+    },
+    {
+      "id": "L3",
+      "pmid": "36449413",
+      "claim": "A total of 1795 participants were enrolled in the lecanemab phase 3 trial.",
+      "gold": "VERIFIED",
+      "kind": "sample_size",
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 1 states that a total of 1795 participants were enrolled. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 15.1
+    },
+    {
+      "id": "L4",
+      "pmid": "36449413",
+      "claim": "A total of 2795 participants were enrolled in the lecanemab phase 3 trial.",
+      "gold": "CONTRADICTED",
+      "kind": "altered_sample_size",
+      "pred": "CONTRADICTED",
+      "llm_raw": "CONTRADICTED",
+      "llm_only": "CONTRADICTED",
+      "explanation": "Passage 1 states that 1795 participants were enrolled, not 2795. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 15.1
+    },
+    {
+      "id": "L5",
+      "pmid": "36449413",
+      "claim": "Lecanemab halted cognitive decline completely in early Alzheimer's disease.",
+      "gold": "CONTRADICTED",
+      "kind": "exaggeration",
+      "pred": "CONTRADICTED",
+      "llm_raw": "CONTRADICTED",
+      "llm_only": "CONTRADICTED",
+      "explanation": "Passage 1 states lecanemab resulted in 'moderately less decline,' not that it 'halted cognitive decline completely.' Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 15.1
+    },
+    {
+      "id": "L6",
+      "pmid": "36449413",
+      "claim": "Amyloid-related imaging abnormalities with edema or effusions occurred in 12.6% of lecanemab participants.",
+      "gold": "VERIFIED",
+      "kind": "faithful_numeric",
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 1 states that amyloid-related imaging abnormalities with edema or effusions occurred in 12.6% of participants. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 15.1
+    },
+    {
+      "id": "L7",
+      "pmid": "36449413",
+      "claim": "Lecanemab improved sleep quality in patients with early Alzheimer's disease.",
+      "gold": "UNSUPPORTED",
+      "kind": "unsupported",
+      "pred": "UNSUPPORTED",
+      "llm_raw": "UNSUPPORTED",
+      "llm_only": "UNSUPPORTED",
+      "explanation": "None of the passages mention sleep quality. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 15.1
+    },
+    {
+      "id": "L8",
+      "pmid": "36449413",
+      "claim": "Lecanemab reduced brain amyloid burden compared with placebo in a substudy.",
+      "gold": "VERIFIED",
+      "kind": "faithful",
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 1 states there were greater reductions in brain amyloid burden with lecanemab than with placebo in a substudy. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 15.1
+    },
+    {
+      "id": "D1",
+      "pmid": "37459141",
+      "claim": "Donanemab significantly slowed clinical progression at 76 weeks in participants with low/medium tau pathology.",
+      "gold": "VERIFIED",
+      "kind": "faithful",
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 1 explicitly states that donanemab significantly slowed clinical progression at 76 weeks in participants with low/medium tau pathology. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 20.1
+    },
+    {
+      "id": "D2",
+      "pmid": "37459141",
+      "claim": "Amyloid-related imaging abnormalities of edema or effusion occurred in 24.0% of the donanemab group.",
+      "gold": "VERIFIED",
+      "kind": "faithful_numeric",
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 1 reports that amyloid-related imaging abnormalities of edema or effusion occurred in 24.0% of the donanemab group. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 20.1
+    },
+    {
+      "id": "D3",
+      "pmid": "37459141",
+      "claim": "Amyloid-related imaging abnormalities of edema or effusion occurred in 4.0% of the donanemab group.",
+      "gold": "CONTRADICTED",
+      "kind": "altered_number",
+      "pred": "CONTRADICTED",
+      "llm_raw": "CONTRADICTED",
+      "llm_only": "CONTRADICTED",
+      "explanation": "Passage 1 states the incidence was 24.0%, not 4.0%. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 20.1
+    },
+    {
+      "id": "D4",
+      "pmid": "37459141",
+      "claim": "The donanemab trial enrolled 1736 participants with early symptomatic Alzheimer disease.",
+      "gold": "VERIFIED",
+      "kind": "sample_size",
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 5 confirms the trial enrolled 1736 participants with early symptomatic Alzheimer disease. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 20.1
+    },
+    {
+      "id": "D5",
+      "pmid": "37459141",
+      "claim": "Donanemab did not differ from placebo on the iADRS in the low/medium tau population.",
+      "gold": "CONTRADICTED",
+      "kind": "reversed_direction",
+      "pred": "CONTRADICTED",
+      "llm_raw": "CONTRADICTED",
+      "llm_only": "CONTRADICTED",
+      "explanation": "Passage 1 shows a statistically significant difference (P < .001) in iADRS scores between donanemab and placebo in the low/medium tau population. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 20.1
+    },
+    {
+      "id": "D6",
+      "pmid": "37459141",
+      "claim": "Donanemab reduced mortality compared with placebo.",
+      "gold": "UNSUPPORTED",
+      "kind": "unsupported",
+      "pred": "UNSUPPORTED",
+      "llm_raw": "UNSUPPORTED",
+      "llm_only": "UNSUPPORTED",
+      "explanation": "The passages only report treatment-related deaths (3 vs 1) and do not provide total mortality data or a statistical comparison of overall mortality rates. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 20.1
+    }
+  ],
+  "agent": {
+    "n": 21,
+    "accuracy": 0.9047619047619048,
+    "per_class": {
+      "VERIFIED": {
+        "precision": 1.0,
+        "recall": 0.9,
+        "f1": 0.947,
+        "support": 10
+      },
+      "PARTIALLY_VERIFIED": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 1
+      },
+      "UNSUPPORTED": {
+        "precision": 0.6,
+        "recall": 1.0,
+        "f1": 0.75,
+        "support": 3
+      },
+      "CONTRADICTED": {
+        "precision": 1.0,
+        "recall": 0.857,
+        "f1": 0.923,
+        "support": 7
+      }
+    },
+    "macro_f1": 0.9051113360323886,
+    "false_acceptance_rate": 0.0
+  },
+  "agent_without_rules": {
+    "n": 21,
+    "accuracy": 0.9047619047619048,
+    "per_class": {
+      "VERIFIED": {
+        "precision": 1.0,
+        "recall": 0.9,
+        "f1": 0.947,
+        "support": 10
+      },
+      "PARTIALLY_VERIFIED": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 1
+      },
+      "UNSUPPORTED": {
+        "precision": 0.6,
+        "recall": 1.0,
+        "f1": 0.75,
+        "support": 3
+      },
+      "CONTRADICTED": {
+        "precision": 1.0,
+        "recall": 0.857,
+        "f1": 0.923,
+        "support": 7
+      }
+    },
+    "macro_f1": 0.9051113360323886,
+    "false_acceptance_rate": 0.0
+  },
+  "llm_only_baseline": {
+    "n": 21,
+    "accuracy": 0.8571428571428571,
+    "per_class": {
+      "VERIFIED": {
+        "precision": 1.0,
+        "recall": 0.9,
+        "f1": 0.947,
+        "support": 10
+      },
+      "PARTIALLY_VERIFIED": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 1
+      },
+      "UNSUPPORTED": {
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.667,
+        "support": 3
+      },
+      "CONTRADICTED": {
+        "precision": 1.0,
+        "recall": 0.857,
+        "f1": 0.923,
+        "support": 7
+      }
+    },
+    "macro_f1": 0.6342780026990553,
+    "false_acceptance_rate": 0.0
+  },
+  "by_kind": {
+    "altered_number": 0.6666666666666666,
+    "altered_sample_size": 1.0,
+    "causal_overclaim": 1.0,
+    "exaggeration": 1.0,
+    "faithful": 1.0,
+    "faithful_numeric": 0.75,
+    "reversed_direction": 1.0,
+    "sample_size": 1.0,
+    "unsupported": 1.0
+  }
+}

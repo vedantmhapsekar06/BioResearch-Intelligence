@@ -1,0 +1,48 @@
+{
+  "model": "groq:qwen/qwen3.8-27b",
+  "questions": [
+    {
+      "id": "Q2",
+      "question": "Does plasma phosphorylated tau 217 accurately detect Alzheimer's disease pathology?",
+      "systems": {
+        "basic_llm": {
+          "answer": "Plasma phosphorylated tau 217 (p-tau217) has emerged as a highly accurate biomarker for detecting Alzheimer's disease (AD) pathology, demonstrating performance comparable to cerebrospinal fluid (CSF) assays and amyloid PET imaging. Recent large-scale studies indicate that plasma p-tau217 can effectively distinguish AD dementia from other neurodegenerative conditions, such as frontotemporal dementia and Lewy body dementia, with high sensitivity and specificity. Its ability to identify amyloid and tau positivity in cognitively unimpaired individuals makes it a promising tool for early detection and clinical trial enrollment. While factors like age and sex can influence baseline levels, standardized assays have shown robust reproducibility across different populations. Consequently, plasma p-tau217 is increasingly viewed as a viable, minimally invasive alternative to more invasive diagnostic methods for screening and monitoring AD progression.",
+          "seconds": 0.7,
+          "citations": 0,
+          "citation_validity": null,
+          "sentence_coverage": 0.0,
+          "numbers_in_answer": 1,
+          "numeric_grounding": null,
+          "ungrounded_numbers": 1,
+          "human_scores": {
+            "correctness": null,
+            "completeness": null,
+            "evidence_coverage": null
+          }
+        },
+        "conventional_rag": {
+          "answer": "Yes, plasma phosphorylated tau 217 (p-tau217) accurately detects Alzheimer's disease pathology, consistently demonstrating the highest accuracy among available plasma biomarkers [P3]. Studies across three independent cohorts show that p-tau217 has high accuracy in identifying abnormal amyloid and tau pathologies, with performance comparable to cerebrospinal fluid measures and superior to brain atrophy assessments [P1]. This biomarker exhibits larger-fold changes than other tau variants, often achieving areas under the curve (AUC) exceeding 90% for differentiating Alzheimer's disease from other neurodegenerative disorders [P1]. Furthermore, p-tau217 maintains high diagnostic accuracy even when combined with APOE status and age, and it effectively identifies tau pathology specifically within amyloid-positive individuals [P1]. Its unique longitudinal trajectory, characterized by increases associated with worsening brain atrophy and cognitive decline, further supports its utility in tracking disease progression [P1]. Consequently, plasma p-tau217 is considered a promising screening tool for identifying individuals with underlying Alzheimer's disease pathology, pending further replication in diverse cohorts [P2].",
+          "seconds": 466.5,
+          "citations": 6,
+          "citation_validity": 1.0,
+          "sentence_coverage": 1.0,
+          "numbers_in_answer": 2,
+          "numeric_grounding": 1.0,
+          "ungrounded_numbers": 0,
+          "retrieved": [
+            "38252443",
+            "34418401",
+            "40952756",
+            "39068545",
+            "40853684"
+          ],
+          "human_scores": {
+            "correctness": null,
+            "completeness": null,
+            "evidence_coverage": null
+          }
+        }
+      }
+    }
+  ]
+}

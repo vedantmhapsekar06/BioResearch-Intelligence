@@ -272,6 +272,30 @@ def run_retrieval(llm, k: int = 6) -> dict:
     return out
 
 
+def score_retrieval(k: int = 6) -> dict:
+    """Re-score saved retrieval results against relevance_judgments.json (no LLM calls)."""
+    out = json.loads((RESULTS / "retrieval.json").read_text(encoding="utf-8"))
+    judgments = json.loads((BENCH / "relevance_judgments.json").read_text(encoding="utf-8"))
+    qs = {q["id"]: q for q in json.loads((BENCH / "questions.json").read_text(encoding="utf-8"))["questions"]}
+    summary: dict[str, list] = {}
+    for row in out["questions"]:
+        judged = {pm: rel for pm, rel in judgments.get(row["id"], {}).items() if not pm.startswith("_")}
+        relevant = {pm for pm, rel in judged.items() if rel} | set(qs[row["id"]]["known_relevant_pmids"])
+        # pooled recall: relevant = every judged-relevant paper retrieved by ANY system
+        for name, m in row["systems"].items():
+            got = m["retrieved"]
+            m.update({f"precision@{k}": precision_at_k(got, relevant, k) if relevant else None,
+                      f"recall@{k}_pooled": recall_at_k(got, relevant, k), "mrr": mrr(got, relevant) if relevant else None,
+                      "unjudged": [pm for pm in got if pm not in judged and pm not in relevant]})
+            if relevant:
+                summary.setdefault(name, []).append(m)
+    out["mean_over_questions_with_relevant_papers"] = {
+        name: {met: round(sum(x[met] or 0 for x in ms) / len(ms), 3) for met in (f"precision@{k}", f"recall@{k}_pooled", "mrr")}
+        for name, ms in summary.items()}
+    out["judgments"] = "relevance_judgments.json (developer-judged from titles/abstracts, not expert-reviewed)"
+    return out
+
+
 def run_answers(llm, question_ids: Optional[list[str]] = None, max_papers: int = 5) -> dict:
     qs = json.loads((BENCH / "questions.json").read_text(encoding="utf-8"))["questions"]
     if question_ids:
@@ -291,18 +315,30 @@ def run_answers(llm, question_ids: Optional[list[str]] = None, max_papers: int =
             print(f"{q['id']} {s.name}: {row['systems'][s.name]['seconds']}s  "
                   f"validity={m['citation_validity']} coverage={m['sentence_coverage']:.2f} "
                   f"ungrounded_numbers={m['ungrounded_numbers']}")
+            RESULTS.mkdir(parents=True, exist_ok=True)  # save progress after every system
+            (RESULTS / "answers.partial.json").write_text(
+                json.dumps({**out, "questions": out["questions"] + [row]}, indent=2, default=list), encoding="utf-8")
         out["questions"].append(row)
     return out
 
 
 def main(argv=None):
+    from dotenv import load_dotenv
+
     from .agents import ChatLLM
 
+    load_dotenv()
+
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("task", choices=["verification", "retrieval", "answers"])
+    ap.add_argument("task", choices=["verification", "retrieval", "retrieval-score", "answers"])
     ap.add_argument("--questions", nargs="*", help="question ids for the answers task")
     ap.add_argument("--max-papers", type=int, default=5)
     args = ap.parse_args(argv)
+    if args.task == "retrieval-score":
+        result = score_retrieval()
+        (RESULTS / "retrieval.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        print(json.dumps(result["mean_over_questions_with_relevant_papers"], indent=1))
+        return
     llm = ChatLLM()
     result = {"verification": lambda: run_verification(llm),
               "retrieval": lambda: run_retrieval(llm),

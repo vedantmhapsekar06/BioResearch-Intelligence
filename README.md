@@ -193,9 +193,30 @@ python -m backend.evaluation answers --questions Q1 Q2   # Basic LLM vs RAG vs f
 Baselines: **Basic LLM** (no retrieval), **Conventional RAG** (search, chunk, FAISS top-k, one LLM
 call), and the **proposed system**.
 
-**Status:** the benchmark files, metrics and baselines are implemented, but the evaluation runs have not
-been recorded yet. Groq's free tier allows about 100 requests per day, so they are being run in stages.
-No results are claimed until they are in `data/benchmark/results/`.
+### Results (Qwen3.8-27B via Groq, 2026-12-14)
+
+**Claim verification**: 21 claims from 3 PubMed abstracts, including faithful claims, altered numbers,
+reversed directions, exaggerations, causal overclaims and unsupported statements.
+
+| Setup | Accuracy | Macro-F1 | Bad claims accepted as VERIFIED |
+|---|---|---|---|
+| Verification agent (own retrieval + LLM judge + rules) | **0.905** | **0.905** | 0% |
+| LLM-only baseline (whole abstract, single prompt) | 0.857 | 0.634 | 0% |
+
+**Literature discovery**: precision and recall at 6 papers, pooled relevance judgments, questions Q1–Q3.
+
+| System | Precision@6 | Pooled recall@6 | MRR |
+|---|---|---|---|
+| Discovery agent (concept expansion + embedding re-ranking) | **0.72** | **0.76** | **1.00** |
+| Plain keyword search | 0.28 | 0.21 | 0.33 |
+
+On the no-literature question (Q4) both systems correctly returned nothing. Observed weaknesses:
+- The discovery agent ranked reviews above the landmark lecanemab and donanemab RCTs.
+- Two verification errors came from the verifier retrieving the wrong passage.
+- The deterministic rules changed no verdict with this model.
+
+The benchmarks are small and were built by the developer, so these numbers are a sanity check, not
+proof of scientific reliability.
 
 Full results, settings and failure analysis are in [`BRAIN.md`](BRAIN.md) §7 and
 `data/benchmark/results/`.

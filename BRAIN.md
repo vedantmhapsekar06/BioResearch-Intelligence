@@ -178,7 +178,45 @@ single LLM call with the whole abstract and no rules.
 
 ### Actual results
 ### 7.1 Actual results
-_Benchmark runs (claims.json, retrieval, answers): none recorded yet; pending because of the free-tier request budget._
+All runs: 2026-12-14, `groq:qwen/qwen3.8-27b`, temperature 0, Sentence-Transformers `all-MiniLM-L6-v2`.
+Raw outputs: `data/benchmark/results/*.json`. Benchmarks are small and developer-built (AI-assisted), so
+treat these numbers as a smoke test, not as evidence of scientific reliability.
+
+**Claim verification** (`claims.json`, 21 claims from 3 PubMed abstracts; one batched call per paper)
+
+| Setup | Accuracy | Macro-F1 | False acceptance (bad claim → VERIFIED) |
+|---|---|---|---|
+| Verification agent (own retrieval + LLM + rules) | **0.905** | **0.905** | 0.00 |
+| Same agent, LLM verdict before rules | 0.905 | 0.905 | 0.00 |
+| LLM-only baseline (whole abstract, no retrieval, no rules) | 0.857 | 0.634 | 0.00 |
+
+- The agent beat the LLM-only baseline only on the causal overclaim (T3: PARTIALLY_VERIFIED vs UNSUPPORTED),
+  which explains the macro-F1 gap (the baseline never uses PARTIALLY_VERIFIED).
+- **The deterministic rules changed no verdict on this benchmark.** Qwen3.8-27B already handled altered
+  numbers and reversed directions. The rules were designed for the 3B model; their value with a stronger
+  model is not demonstrated here.
+- Both errors (T1, T2: AUC 0.96 vs altered 0.76, P-tau217 paper) were **retrieval failures**: the agent's
+  top passages did not include the sentence with the cohort-2 AUC, so it answered UNSUPPORTED. The
+  whole-abstract baseline made the same two errors. Not tuned against, to avoid fitting 21 claims.
+- Per claim type: altered number 2/3, faithful numeric 3/4, everything else 100%.
+
+**Literature discovery** (`questions.json`; K = 6; pooled developer judgments in `relevance_judgments.json`;
+known landmarks count as relevant)
+
+| System | Precision@6 | Pooled recall@6 | MRR |
+|---|---|---|---|
+| Discovery agent (LLM concepts + synonyms, embedding re-ranking) | **0.72** | **0.76** | **1.00** |
+| Plain search (raw question terms AND-ed, source order) | 0.28 | 0.21 | 0.33 |
+
+- Plain search returned **no papers** for Q1 (too strict an AND query) and only general reviews for Q3; it
+  tied the agent on Q2 and was the only system to find the 2020 P-tau217 landmark (PMID 32722745).
+- The agent ranked reviews above primary RCTs on Q1: both landmark trials (lecanemab 36449413, donanemab
+  37459141) were missed. This is a real weakness: relevance ranking has no preference for primary evidence.
+- Q4 (no-literature question): both systems correctly returned nothing.
+
+**Final answers (Basic LLM vs conventional RAG vs full system)**: run started for Q2/Q4 but was stopped
+before the full system finished. Only partial data exists (`results/answers.partial.json`: Q2 Basic LLM
+and RAG). No comparison result is claimed. Human scoring of answers has not been done.
 
 **Live end-to-end runs (2026-12-14, `groq:qwen/qwen3.8-27b`, observations, not benchmark results):**
 - Q "effects of anti-amyloid monoclonal antibodies such as lecanemab": 6 papers (5 OA full text), 21 claims,
@@ -218,6 +256,8 @@ _Benchmark runs (claims.json, retrieval, answers): none recorded yet; pending be
 - Study-type rules can misclassify (e.g. a review mentioning mice → `animal` is avoided only because
   review is checked first).
 - OpenAlex not integrated. Gold extraction dataset not yet built. Human answer scoring not yet done.
+- Discovery ranking does not prefer primary studies: on Q1 it returned reviews instead of the landmark RCTs.
+- Verifier retrieval can miss the one sentence holding a number (T1/T2), producing a false UNSUPPORTED.
 - Benchmarks were constructed by the developer with AI assistance — not reviewed by a domain expert.
 
 ---
@@ -232,7 +272,7 @@ _Benchmark runs (claims.json, retrieval, answers): none recorded yet; pending be
 | 4 Orchestration | ✅ LangGraph graph, routing, synthesis, answer |
 | 5 Backend | ✅ FastAPI job API + static frontend |
 | 6 Frontend | ✅ dashboard, live stages, comparison table, traceable claims, publication drawer |
-| 7 Evaluation | 🟡 framework, benchmarks and baselines implemented; runs pending (§7.1) |
+| 7 Evaluation | 🟡 verification + retrieval benchmarks run (§7.1); answer comparison partial; human answer scoring and gold extraction set pending |
 | 8 GitHub & docs | ✅ README, BRAIN.md, public repository |
 
 ### Change log
