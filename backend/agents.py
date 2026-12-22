@@ -16,7 +16,9 @@ import os
 import re
 import threading
 import time
+from decimal import ROUND_HALF_UP, Decimal
 from difflib import SequenceMatcher
+from functools import lru_cache
 from typing import Any, Optional, Protocol
 
 from . import retrieval
@@ -203,17 +205,30 @@ def check_llm() -> tuple[bool, str]:
 # --------------------------------------------------------------------------- #
 # Shared helpers
 # --------------------------------------------------------------------------- #
-_NUM = re.compile(r"(?<![A-Za-z0-9])[-−–]?\d+(?:[.,]\d+)*(?:\s?%)?")
+_NUM = re.compile(r"(?<![A-Za-z0-9])[-−–]?(?:\d+(?:[.,]\d+)*|\.\d+)(?:\s?%)?")
+_COUNTED = re.compile(r"\s*(participants?|patients?|subjects?|individuals?|people|persons|adults|mice)\b", re.I)
+
+
+def _norm_number(tok: str) -> str:
+    """'−1,795' -> '-1795', '.22' -> '0.22', '45 %' -> '45%'."""
+    tok = tok.replace("−", "-").replace("–", "-").replace(" ", "")
+    tok = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", tok)
+    return re.sub(r"^(-?)\.", r"\g<1>0.", tok)
+
+
+def _decimal_points(text: str) -> str:
+    return re.sub(r"[·∙](?=\d)", ".", text or "")  # Lancet/NEJM style "0·45"
 
 
 def numbers_in(text: str) -> list[str]:
     """Numeric tokens, normalised (commas in thousands removed, unicode minus)."""
     out = []
-    for m in _NUM.findall(text or ""):
-        tok = m.replace("−", "-").replace("–", "-").replace(" ", "")
-        tok = re.sub(r"(?<=\d),(?=\d{3}\b)", "", tok)
+    text = _decimal_points(text)
+    for m in _NUM.finditer(text):
+        tok = _norm_number(m.group())
         bare = tok.lstrip("-").rstrip("%")
-        if re.fullmatch(r"(19|20)\d\d", bare):  # skip years
+        # skip years, but not counts such as "1,995" or "2000 participants"
+        if re.fullmatch(r"(19|20)\d\d", tok) and "," not in m.group() and not _COUNTED.match(text, m.end()):
             continue
         if bare in {"1", "2", "3", "4"} and "%" not in tok:  # list markers / phases
             continue
@@ -221,10 +236,39 @@ def numbers_in(text: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def _value(tok: str) -> Optional[tuple[Decimal, bool]]:
+    """(absolute value, is_percent) of a normalised token; None for non-numbers such as '1.2.3'."""
+    bare = tok.lstrip("-").rstrip("%")
+    return (Decimal(bare), tok.endswith("%")) if re.fullmatch(r"\d+(\.\d+)?", bare) else None
+
+
+@lru_cache(maxsize=4096)
+def _source_values(source: str) -> frozenset:
+    toks = (_norm_number(m) for m in _NUM.findall(_decimal_points(source)))
+    return frozenset(v for v in map(_value, toks) if v)
+
+
 def number_in_source(num: str, source: str) -> bool:
-    bare = num.lstrip("-").rstrip("%")
-    pattern = r"(?<![\d.])" + re.escape(bare) + r"(?![\d])"
-    return re.search(pattern, source.replace(",", "")) is not None
+    """Compare by value, ignoring sign: .22 = 0.22, 0.5 = 0.50, 45% = 0.45, and 0.96 matches a
+    source value of 0.958 (rounding needs at least two significant digits in the claim)."""
+    claim = _value(_norm_number(num))
+    if claim is None:
+        return num in source
+    val, pct = claim
+    digits = num.lstrip("-").rstrip("%")
+    can_round = ("." in digits or pct) and len(digits.replace(".", "").lstrip("0")) >= 2
+    step = Decimal(1).scaleb(val.as_tuple().exponent)
+    for src, src_pct in _source_values(source):
+        # same scale, or one side a percentage and the other a proportion
+        same_scale = [src]
+        if pct and not src_pct and src <= 1:
+            same_scale.append(src * 100)
+        elif src_pct and not pct and val <= 1:
+            same_scale = [src / 100]
+        for s in same_scale:
+            if s == val or (can_round and s.quantize(step, ROUND_HALF_UP) == val):
+                return True
+    return False
 
 
 def fuzzy_locate(quote: Optional[str], passages: list[Passage], threshold: float = 0.75
@@ -278,10 +322,28 @@ preferred term and up to 3 synonyms or MeSH-style variants that appear in paper 
 Return JSON: {"concepts": [{"term": "...", "synonyms": ["...", "..."]}]}"""
 
 
+REVIEWS = ("meta_analysis_review", "narrative_review")
+
+
+def select_publications(pubs: list[Publication], n: int) -> list[Publication]:
+    """Top n by relevance, with a small preference for original human studies and at most half the
+    places for reviews (they fill the rest only when too few original studies are relevant)."""
+    cat = {p.id: classify_study(p, None) for p in pubs}
+
+    def key(p: Publication) -> float:
+        return p.relevance_score + (0.05 if cat[p.id] in ("human_rct", "human_observational") else 0.0)
+
+    ordered = sorted(pubs, key=key, reverse=True)
+    reviews = [p for p in ordered if cat[p.id] in REVIEWS]
+    n_original = len(ordered) - len(reviews)
+    keep = {p.id for p in reviews[:max((n + 1) // 2, n - n_original)]}
+    return [p for p in ordered if cat[p.id] not in REVIEWS or p.id in keep][:n]
+
+
 class LiteratureDiscoveryAgent:
     name = "Literature Discovery Agent"
 
-    def __init__(self, llm: JSONLLM, search_fn=retrieval.search_literature,
+    def __init__(self, llm: JSONLLM, search_fn=retrieval.search_with_primary_studies,
                  rank_fn=retrieval.rank_publications, full_text_fn=retrieval.attach_full_text):
         self.llm, self.search_fn, self.rank_fn, self.full_text_fn = llm, search_fn, rank_fn, full_text_fn
 
@@ -329,7 +391,7 @@ class LiteratureDiscoveryAgent:
         pubs, warnings = self.search_fn(query)
         ranked = self.rank_fn(question, pubs, plan.keywords + plan.synonyms)
         # relevance floor: discard clearly off-topic hits rather than padding the list
-        selected = [p for p in ranked if p.relevance_score >= 0.30][:max_papers]
+        selected = select_publications([p for p in ranked if p.relevance_score >= 0.30], max_papers)
         if use_full_text:
             selected = [self.full_text_fn(p) for p in selected]
         return plan, concepts, selected, warnings
@@ -385,16 +447,29 @@ def classify_study(pub: Publication, design_hint: Optional[str]) -> str:
     is used only as a tie-breaker. Rules are more reliable than a 3B model here."""
     types = " ".join(pub.publication_types).lower()
     text = f"{pub.title} {pub.abstract or ''} {design_hint or ''}".lower()
-    if "meta-analysis" in types or "systematic review" in types or "review" in types or \
-            re.search(r"\bmeta-analys|systematic review\b", text):
+    if "meta-analysis" in types or "systematic review" in types or \
+            re.search(r"\bmeta-analy|\bsystematic review\b", pub.title.lower()) or \
+            re.search(r"\b(this|present|we (performed|conducted|did|carried out) a[n]?|our)\b[^.]{0,40}"
+                      r"(meta-analysis|systematic review)\b", text):
         return "meta_analysis_review"
-    if "randomized controlled trial" in types or re.search(r"randomi[sz]ed.{0,40}(trial|placebo)", text):
+    if "review" in types:
+        return "narrative_review"
+    # A paper that merely discusses a trial is not one: without the PubMed trial type, the title, the
+    # opening of the abstract, the stated design or an explicit allocation sentence must say so.
+    trial = r"randomi[sz]ed.{0,40}(trial|placebo)"
+    if "randomized controlled trial" in types or \
+            re.search(trial, f"{pub.title} | {(pub.abstract or '')[:60]} | {design_hint or ''}".lower()) or \
+            re.search(r"\b(were|was) (randomi[sz]ed|randomly (assigned|allocated))\b", text):
         return "human_rct"
-    if re.search(r"\b(mice|mouse|murine|rats?|transgenic|app/ps1|5xfad|3xtg|drosophila|zebrafish|"
-                 r"c\. elegans|non-human primate|macaque)\b", text):
+    human_only = "Humans" in pub.mesh_species and "Animals" not in pub.mesh_species  # MeSH indexing
+    if not human_only and re.search(
+            r"\b(mice|mouse|murine|rats?|transgenic|app/ps1|5xfad|3xtg|drosophila|zebrafish|"
+            r"c\. elegans|non-human primate|macaque)\b", text):
         return "animal"
     if re.search(r"\b(in vitro|cell line|cultured (neurons|cells)|ipsc|organoid|sh-sy5y)\b", text):
         return "in_vitro"
+    if "Animals" in pub.mesh_species and "Humans" not in pub.mesh_species:
+        return "animal"
     if re.search(r"\b(cohort|longitudinal|cross-sectional|case-control|observational|registry|"
                  r"population-based|prospective|retrospective)\b", text) or \
             "observational study" in types:
@@ -532,15 +607,18 @@ class EvidenceVerificationAgent:
 
     @staticmethod
     def _prepare(claim: Claim, pub: Publication, index, source_text: str, observational: bool):
-        hits = index.search(claim.statement, k=4)
+        ranked = index.search(claim.statement, k=max(len(pub.passages), 4))
+        hits = ranked[:4]
         nums = numbers_in(claim.statement)
-        # also pull in passages that contain the claim's numbers (numbers matter most)
+        # Also show the passages holding the claim's numbers: the two that match most numbers (ties
+        # broken by similarity), then the best one for any number still not covered.
+        by_num = [(sum(number_in_source(n, h[0].text) for n in nums), i) for i, h in enumerate(ranked)]
+        extra = [i for c, i in sorted(by_num, key=lambda x: (-x[0], x[1])) if c][:2]
         for n in nums:
-            for p in pub.passages:
-                if number_in_source(n, p.text) and all(p is not h[0] for h in hits):
-                    hits.append((p, "", 0.0))
-                    break
-        hits = hits[:6]
+            covered = [h[0] for h in hits] + [ranked[i][0] for i in extra]
+            if not any(number_in_source(n, p.text) for p in covered):
+                extra += [i for i, h in enumerate(ranked) if number_in_source(n, h[0].text)][:1]
+        hits = hits + [ranked[i] for i in dict.fromkeys(extra) if i >= 4][:4]
         found = [n for n in nums if number_in_source(n, source_text)]
         checks = VerificationChecks(
             numbers_in_claim=nums, numbers_found_in_source=found,

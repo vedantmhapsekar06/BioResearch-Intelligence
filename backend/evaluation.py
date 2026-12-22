@@ -256,7 +256,7 @@ def run_retrieval(llm, k: int = 6) -> dict:
         systems = {"discovery_agent": [p.pmid for p in pubs if p.pmid],
                    "plain_search": rag.retrieve(q["question"], k, use_full_text=False)}
         systems["plain_search"] = [p.pmid for p in systems["plain_search"] if p.pmid]
-        judged = judgments.get(q["id"], {})
+        judged = {pm: rel for pm, rel in judgments.get(q["id"], {}).items() if not pm.startswith("_")}
         relevant = {pm for pm, rel in judged.items() if rel} | set(q["known_relevant_pmids"])
         row = {"id": q["id"], "question": q["question"], "systems": {}}
         for name, got in systems.items():

@@ -18,8 +18,8 @@ from typing import Any, Callable, Optional, TypedDict
 from langgraph.graph import END, StateGraph
 
 from . import retrieval
-from .agents import (EvidenceExtractionAgent, EvidenceVerificationAgent, JSONLLM,
-                     LiteratureDiscoveryAgent)
+from .agents import (REVIEWS, EvidenceExtractionAgent, EvidenceVerificationAgent, JSONLLM,
+                     LiteratureDiscoveryAgent, number_in_source, numbers_in, select_publications)
 from .schemas import (EvidenceRecord, Publication, ResearchReport, SearchPlan, StudyComparisonRow,
                       Synthesis, SynthesisTheme, VerificationResult, VerificationStatus)
 
@@ -28,7 +28,7 @@ log = logging.getLogger("bioresearch.orchestrator")
 MIN_PUBLICATIONS = 3
 MAX_SEARCH_ROUNDS = 3
 USABLE = (VerificationStatus.VERIFIED, VerificationStatus.PARTIALLY_VERIFIED)
-HUMAN = ("human_rct", "human_observational", "human_other", "meta_analysis_review")
+HUMAN = ("human_rct", "human_observational", "human_other")  # original human studies; reviews are not
 
 Progress = Callable[[str, str, str], None]  # (stage_key, state, detail)
 
@@ -55,8 +55,37 @@ _NEG = re.compile(r"\b(no|not|did not|does not|failed to|non-?significant|neithe
                   r"no significant|was not|were not|unrelated|lack of|absence of)\b", re.I)
 
 
+# negations that do not negate the main finding: "not only", "tau, but not amyloid, predicted ..."
+_SIDE_NEG = re.compile(r"\bnot only\b|\b(?:but|and) not\b[^,.;]*", re.I)
+
+
 def polarity(text: str) -> int:
-    return -1 if _NEG.search(text) else 1
+    return -1 if _NEG.search(_SIDE_NEG.sub(" ", text)) else 1
+
+
+_UP = re.compile(r"\b(increas\w*|higher|greater|faster|accelerat\w*|elevat\w*|worsen\w*|rais\w*|more rapid)\b", re.I)
+_DOWN = re.compile(r"\b(decreas\w*|lower\w*|reduc\w*|slow\w*|smaller|attenuat\w*|diminish\w*|improv\w*)\b", re.I)
+
+
+def direction(text: str) -> int:
+    """+1 increase, -1 decrease, 0 when unstated or mixed (too ambiguous to compare)."""
+    up, down = bool(_UP.search(text)), bool(_DOWN.search(text))
+    return up - down
+
+
+def _content_words(text: str) -> set[str]:
+    return set(retrieval.query_terms(_DOWN.sub(" ", _UP.sub(" ", text))))
+
+
+def opposed(a: str, b: str) -> bool:
+    """Do two similar statements disagree? Either one is a null/negated finding and the other is not,
+    or they report opposite directions about (mostly) the same things."""
+    if polarity(a) != polarity(b):
+        return True
+    if direction(a) * direction(b) != -1:
+        return False
+    wa, wb = _content_words(a), _content_words(b)
+    return len(wa & wb) >= 0.5 * max(min(len(wa), len(wb)), 1)
 
 
 def usable_statement(v: VerificationResult) -> str:
@@ -96,21 +125,24 @@ def synthesize(pubs: list[Publication], evidence: list[EvidenceRecord],
         vs = [items[i][0] for i in members]
         pub_ids = list(dict.fromkeys(v.publication_id for v in vs))
         cats = sorted({rec_by[p].study_category for p in pub_ids if p in rec_by})
-        pols = {polarity(items[i][1]) for i in members}
+        conflict = any(items[i][0].publication_id != items[j][0].publication_id and opposed(items[i][1], items[j][1])
+                       for i in members for j in members if i < j)
         rep = next((items[i][1] for i in members if items[i][0].status == VerificationStatus.VERIFIED),
                    items[members[0]][1])
         theme = SynthesisTheme(statement=rep, claim_ids=[v.claim_id for v in vs],
                                publication_ids=pub_ids, study_categories=cats,
                                support="single_study")
-        if len(pub_ids) > 1 and len(pols) > 1:
+        if conflict:
             theme.support = "conflicting"
             theme.note = "Studies report findings in opposite directions: " + " | ".join(
                 f"{labels.get(v.publication_id, '?')}: {usable_statement(v)}" for v in vs)
             syn.conflicts.append(theme)
         elif len(pub_ids) > 1:
             theme.support = "multiple_studies"
-            if not any(c in HUMAN for c in cats):
+            if not any(c in HUMAN + REVIEWS for c in cats):
                 theme.note = "Supported only by non-human (animal/in-vitro) studies."
+            elif any(c in REVIEWS for c in cats):
+                theme.note = "Includes review articles, which may cover the same underlying studies."
             syn.multi_study_findings.append(theme)
         else:
             syn.single_study_findings.append(theme)
@@ -142,9 +174,12 @@ def synthesize(pubs: list[Publication], evidence: list[EvidenceRecord],
     if not cats.get("human_rct"):
         syn.evidence_gaps.append("No randomised controlled trial among the analysed studies; causal "
                                  "conclusions cannot be drawn.")
-    if evidence and n_human == 0:
+    n_reviews = sum(cats[c] for c in REVIEWS)
+    if n_reviews and n_human == 0:
+        syn.evidence_gaps.append("No original human studies: human evidence comes from review articles only.")
+    elif evidence and n_human == 0:
         syn.evidence_gaps.append("No human studies: findings come from animal / in-vitro work only.")
-    no_n = [labels[e.publication_id] for e in evidence if not e.sample_size and e.study_category != "meta_analysis_review"]
+    no_n = [labels[e.publication_id] for e in evidence if not e.sample_size and e.study_category not in REVIEWS]
     if no_n:
         syn.evidence_gaps.append(f"Sample size not reported or not extractable for {', '.join(no_n)}.")
     abstract_only = [labels[p.id] for p in pubs if p.text_basis == "abstract"]
@@ -187,24 +222,36 @@ def synthesize(pubs: list[Publication], evidence: list[EvidenceRecord],
 
 def evidence_strength(evidence: list[EvidenceRecord], verifications: list[VerificationResult],
                       syn: Synthesis) -> tuple[str, str]:
-    """Rule-based grading. LLM confidence is deliberately NOT used."""
+    """Rule-based grading. LLM confidence is deliberately NOT used.
+
+    Grading counts *independent* sources: each original human study is one; all systematic
+    reviews/meta-analyses together are one, because they may pool the same trials; narrative
+    reviews are none. A finding is replicated only if two independent sources support it."""
     usable_pubs = {v.publication_id for v in verifications if v.status in USABLE}
     cat = {e.publication_id: e.study_category for e in evidence}
     human = [p for p in usable_pubs if cat.get(p) in HUMAN]
     rct = [p for p in usable_pubs if cat.get(p) == "human_rct"]
-    multi, conflicts = len(syn.multi_study_findings), len(syn.conflicts)
+    pooled = [p for p in usable_pubs if cat.get(p) == "meta_analysis_review"]
+    conflicts = len(syn.conflicts)
+
+    def independent(pub_ids) -> int:
+        return len(set(pub_ids) & set(human)) + bool(set(pub_ids) & set(pooled))
+
+    sources = independent(usable_pubs)
+    multi = sum(independent(t.publication_ids) >= 2 for t in syn.multi_study_findings)
     if not usable_pubs:
         return "insufficient", "No extracted claim could be verified against its source."
-    if len(human) >= 3 and multi >= 2 and conflicts == 0 and rct:
+    if sources >= 3 and multi >= 2 and conflicts == 0 and rct:
         level = "substantial"
-    elif len(human) >= 2 and multi >= 1:
+    elif sources >= 2 and multi >= 1:
         level = "moderate"
     else:
         level = "limited"
     if conflicts and level == "substantial":
         level = "moderate"
-    reason = (f"{len(usable_pubs)} publication(s) with verified claims ({len(human)} human, {len(rct)} RCT); "
-              f"{multi} finding(s) replicated across studies; {conflicts} conflict(s).")
+    reason = (f"{len(usable_pubs)} publication(s) with verified claims ({len(human)} original human, "
+              f"{len(rct)} RCT, {len(pooled)} systematic review/meta-analysis); "
+              f"{multi} finding(s) replicated across independent sources; {conflicts} conflict(s).")
     return level, reason
 
 
@@ -216,6 +263,23 @@ label(s) of its source(s), e.g. [P1] or [P2][P3]. Rules:
 - Say "associated with" for observational evidence; never claim causation unless an RCT shows it.
 - Mention conflicting findings and the main limitation/uncertainty explicitly.
 - Do not add any fact, number or citation that is not in the evidence."""
+
+
+def drop_ungrounded_sentences(answer: str, evidence_lines: list[str]) -> tuple[str, list[str]]:
+    """Remove answer sentences whose numbers do not occur in the evidence for the labels they cite."""
+    sentences = re.split(r"(?<=[.!?])\s+(?!\[P\d)|(?<=\])\s+(?=[A-Z])", answer)
+    kept, dropped = [], []
+    for s in sentences:
+        cited = re.findall(r"\[P\d+\]", s)
+        source = " ".join(ln for ln in evidence_lines if not cited or any(c in ln for c in cited))
+        text = re.sub(r"\[P\d+\]|\b\d+\s+(?=(?:\w+\s+)?(?:studies|publications|papers|reviews|trials)\b)", " ", s)
+        (kept if all(number_in_source(n, source) for n in numbers_in(text)) else dropped).append(s)
+    if not dropped:
+        return answer, []
+    if not kept:
+        return answer, ["The answer contains numbers that could not be traced to the cited evidence; check them "
+                        "against the claims below."]
+    return " ".join(kept), [f"Removed {len(dropped)} answer sentence(s) with numbers not found in the cited evidence."]
 
 
 def generate_answer(llm: JSONLLM, question: str, syn: Synthesis, labels: dict[str, str],
@@ -230,7 +294,9 @@ def generate_answer(llm: JSONLLM, question: str, syn: Synthesis, labels: dict[st
         for t in themes[:8]:
             cites = "".join(f"[{labels[p]}]" for p in t.publication_ids)
             cats = ", ".join(c.replace("_", " ") for c in t.study_categories)
-            lines.append(f"- {t.note or t.statement} {cites} (study type: {cats})")
+            # a conflict's note lists every study's finding; other notes only qualify the statement
+            body = t.note if t.support == "conflicting" else f"{t.statement} {t.note or ''}".strip()
+            lines.append(f"- {body} {cites} (study type: {cats})")
     if syn.evidence_gaps:
         lines.append("EVIDENCE GAPS: " + " ".join(syn.evidence_gaps[:3]))
     lines.append(f"OVERALL EVIDENCE STRENGTH (rule-based): {strength}")
@@ -248,6 +314,8 @@ def generate_answer(llm: JSONLLM, question: str, syn: Synthesis, labels: dict[st
         warnings.append(f"Removed citation(s) to non-existent sources: {', '.join(bad)}.")
         answer = re.sub(r"\[(P\d+)\]", lambda m: m.group(0) if m.group(1) in allowed else "", answer)
     answer = re.sub(r"^\s*(answer|here is.*?):\s*", "", answer, flags=re.I).strip()
+    answer, w = drop_ungrounded_sentences(answer, lines)
+    warnings += w
     uncited = [s for s in re.split(r"(?<=[.!?])\s+", answer) if len(s) > 30 and not re.search(r"\[P\d+\]", s)]
     if uncited:
         warnings.append(f"{len(uncited)} sentence(s) of the answer carry no citation; treat them as "
@@ -283,7 +351,7 @@ class Orchestrator:
         plan, concepts, pubs, warns = self.discovery.run(
             state["question"], state["max_papers"], rnd, state.get("concepts"), state["use_full_text"])
         merged = retrieval.deduplicate(state.get("publications", []) + pubs)
-        merged = sorted(merged, key=lambda p: p.relevance_score, reverse=True)[:state["max_papers"]]
+        merged = select_publications(merged, state["max_papers"])
         ft = sum(p.full_text_retrieved for p in merged)
         prog("discovery", "running" if len(merged) < MIN_PUBLICATIONS and rnd < MAX_SEARCH_ROUNDS else "done",
              f"{len(merged)} relevant publication(s) after round {rnd} ({ft} with open-access full text)")

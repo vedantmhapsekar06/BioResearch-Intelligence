@@ -52,7 +52,9 @@ class Passage(BaseModel):
 
 
 StudyCategory = Literal[
-    "human_rct", "human_observational", "human_other", "meta_analysis_review",
+    "human_rct", "human_observational", "human_other",
+    "meta_analysis_review",  # systematic reviews and meta-analyses
+    "narrative_review",
     "animal", "in_vitro", "computational", "unknown",
 ]
 
@@ -68,6 +70,7 @@ class Publication(BaseModel):
     doi: Optional[str] = None
     abstract: Optional[str] = None
     publication_types: list[str] = Field(default_factory=list)
+    mesh_species: list[str] = Field(default_factory=list)  # MeSH "Humans" / "Animals"
     full_text_available: bool = False
     full_text_retrieved: bool = False
     source_db: list[str] = Field(default_factory=list)  # ["pubmed", "europepmc"]

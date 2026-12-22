@@ -1,23 +1,28 @@
 {
-  "_note": "Binary relevance judgments for every paper retrieved by any system in results/retrieval.json (pooled judging). Judged by the developer (AI-assisted) from titles and abstracts on 2026-12-14; NOT reviewed by a domain expert. 1 = directly addresses the question; 0 = off-topic, too general, or about a different biomarker/mechanism.",
+  "_note": "Binary relevance judgments for every paper retrieved by any system in results/retrieval.json (pooled judging). Judged by the developer (AI-assisted) from titles and abstracts on 2026-12-14 (extended 2026-12-22 for papers returned by the revised search); NOT reviewed by a domain expert. 1 = directly addresses the question; 0 = off-topic, too general, or about a different biomarker/mechanism.",
   "Q1": {
     "_question": "Effects of anti-amyloid monoclonal antibodies (e.g. lecanemab) on cognitive decline",
     "37955845": 1, "41985900": 1, "40442885": 1, "39865265": 1,
-    "40639927": 0, "37357276": 0
+    "40639927": 0, "37357276": 0,
+    "36544184": 1, "40437535": 1, "37295957": 1, "42784125": 1,
+    "42862019": 0, "42015793": 0, "42564518": 0, "42786174": 0, "42688139": 0
   },
   "Q2": {
     "_question": "Does plasma p-tau217 accurately detect AD pathology?",
     "39711334": 1, "40156286": 1, "33585983": 0, "38252443": 1, "34418401": 1, "38382645": 1,
-    "40952756": 1, "39068545": 1, "40853684": 0, "32722745": 1
+    "40952756": 1, "39068545": 1, "40853684": 0, "32722745": 1,
+    "39468767": 1, "39948000": 1
   },
   "Q3": {
     "_question": "Relationship between amyloid-beta accumulation and cognitive decline",
     "_comment": "24176881 is a mouse study of amyloid deposition and cognitive dysfunction: judged relevant (animal evidence).",
     "24176881": 1, "34907598": 0, "40679601": 1, "39710611": 1, "29154274": 1, "38437992": 0,
-    "39392435": 0, "39633396": 0, "36996971": 0, "36964213": 0, "37902139": 0
+    "39392435": 0, "39633396": 0, "36996971": 0, "36964213": 0, "37902139": 0,
+    "30420035": 0, "32067693": 1, "31699204": 0, "43077653": 1, "30367828": 1, "25048160": 1, "40639927": 0
   },
   "Q4": {
     "_question": "Intranasal oxytocin + lithium microdosing for olfactory memory (designed to have no literature)",
-    "_comment": "Both systems correctly returned no papers."
+    "_comment": "The discovery agent correctly returned no papers. Plain search returns off-topic papers since the Europe PMC fix (2026-12-22).",
+    "42514979": 0, "39518892": 0, "36263121": 0, "33215285": 0, "36767008": 0, "34829888": 0
   }
 }

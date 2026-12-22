@@ -92,7 +92,9 @@ Search rounds: 1 = all concepts AND-ed; 2 = first two concepts; 3 = any concept 
 - **LLM role:** split question into 2–3 concepts with ≤3 synonyms each (`DISCOVERY_PROMPT`, JSON).
   Fallback on failure: stop-word-filtered keywords.
 - **Deterministic:** boolean query construction; PubMed + Europe PMC (abstract required, preprints
-  excluded); dedup; ranking = `0.7·cosine(question, title+abstract) + 0.3·keyword coverage`, ×0.5 if no
+  excluded); dedup; retracted papers dropped; ranking = `0.5·(0.7·cosine(question, title+abstract) + 0.3·keyword
+  coverage) + 0.5·cosine(question, title)`; +0.05 for original human studies and at most half the places for reviews
+  when enough original studies are relevant; extra PubMed searches for trials and original studies; ×0.5 if no
   abstract; relevance floor 0.30 (no padding with off-topic papers); OA full text attached.
 - **Output:** `SearchPlan`, `list[Publication]` (with located `passages`), warnings.
 - **Boundary:** never judges scientific content.
@@ -125,14 +127,15 @@ Search rounds: 1 = all concepts AND-ed; 2 = first two concepts; 3 = any concept 
 - LangGraph graph (§2.5), progress callbacks, warnings aggregation.
 - **Synthesis** (deterministic): cluster usable claims (VERIFIED/PARTIAL; partial ones use the
   corrected interpretation) by embedding cosine ≥ 0.70 → multi-study / single-study / conflicting
-  (opposite polarity across papers). Methodological differences (study types, sample-size spread,
+  (negated vs. not, or opposite direction words, across papers). Methodological differences (study types, sample-size spread,
   outcome measures), evidence gaps (no RCT, no human studies, missing n, abstract-only, rejected claims,
   few papers), per-study limitations, comparison table.
 - **Evidence strength (rules, not LLM confidence):** insufficient (no verified claim) · limited ·
-  moderate (≥2 human studies & ≥1 replicated finding) · substantial (≥3 human incl. an RCT, ≥2
-  replicated findings, no conflicts). Conflicts cap at moderate.
+  moderate (≥2 independent sources & ≥1 replicated finding) · substantial (≥3 independent sources incl. an RCT,
+  ≥2 replicated findings, no conflicts). Each original human study is one source; all systematic reviews together
+  are one; narrative reviews are none. Conflicts cap at moderate.
 - **Answer:** one LLM call over the synthesis only (`ANSWER_PROMPT`); citations to non-existent labels
-  are stripped and reported; uncited sentences are flagged.
+  are stripped and reported; sentences with numbers not in the cited evidence are removed; uncited sentences are flagged.
 
 ---
 
@@ -177,7 +180,29 @@ top-8 → one LLM call, no verification), **Proposed system**. Plus an ablation 
 single LLM call with the whole abstract and no rules.
 
 ### Actual results
-### 7.1 Actual results
+### 7.0 Results after the accuracy fixes (2026-12-22, current)
+`groq:qwen/qwen3.8-27b`. The 2026-12-14 numbers in §7.1 are kept as history.
+
+| Benchmark | 2026-12-14 | 2026-12-22 |
+|---|---|---|
+| Verification agent, accuracy / macro-F1 | 0.905 / 0.905 | **1.00 / 1.00** (21 claims) |
+| LLM-only baseline, accuracy / macro-F1 | 0.857 / 0.634 | 0.952 / 0.714 |
+| False acceptance | 0.00 | 0.00 |
+| Discovery agent P@6 / pooled R@6 / MRR | 0.72 / 0.47 / 1.00 | **0.89 / 0.57** / 0.83 |
+| Plain search P@6 / pooled R@6 / MRR | 0.28 / 0.17 / 0.33 | 0.33 / 0.20 / 0.67 |
+
+Discovery rows: both versions scored against the same expanded judgments (developer, AI-assisted), so old recall
+is 0.47 here and 0.76 in §7.1.
+
+- **§7.1's explanation of the T1/T2 errors was wrong.** They were not retrieval failures: `clean()` stripped
+  `<[^>]+>`, which deleted about 1,600 characters of the P-tau217 abstract (from `P < .05` to `P > .15`), including the
+  sentence with the AUC. That is why the whole-abstract baseline failed on the same claims, and why it improved too.
+- The rules again changed no verdict. The number-rule fix is covered by unit tests, not shown by this benchmark.
+- Remaining misses: donanemab trial (Q1), 2020 P-tau217 study (Q2), first hit on Q3 is off-target.
+- Caveat: title weighting in the ranking was chosen by comparing two formulas on Q1-Q3, the same questions scored
+  here. A held-out question set is needed for an unbiased estimate.
+
+### 7.1 Results of 2026-12-14 (superseded by §7.0)
 All runs: 2026-12-14, `groq:qwen/qwen3.8-27b`, temperature 0, Sentence-Transformers `all-MiniLM-L6-v2`.
 Raw outputs: `data/benchmark/results/*.json`. Benchmarks are small and developer-built (AI-assisted), so
 treat these numbers as a smoke test, not as evidence of scientific reliability.
@@ -228,7 +253,7 @@ and RAG). No comparison result is claimed. Human scoring of answers has not been
   and "Failed to generate JSON"). Fixed with a plain-text JSON fallback and a brevity rule.
 - Earlier run before rate limiting: 8 of 19 claims became UNVERIFIABLE because of HTTP 429s (1,000 output
   tokens/min on the free tier). Fixed with the client-side `TokenBudget` and per-paper batched verification.
-- Europe PMC search returned 503 or timed out on long boolean queries in every run; PubMed alone supplied
+- (Cause found 2026-12-22: the `sort` parameter, see change log.) Europe PMC search returned 503 or timed out on long boolean queries in every run; PubMed alone supplied
   the papers, and the UI shows the warning.
 
 ---
@@ -250,14 +275,13 @@ and RAG). No comparison result is claimed. Human scoring of answers has not been
 ## 9. Known issues and limitations
 - LLM errors: extraction can miss or paraphrase; verification explanations can be shallow (worse with the local 3B model).
 - Free API tiers (Groq/Gemini) are rate-limited; a 6-paper run makes ~30 calls and may be slowed by retries.
-- Number matching is lexical (no unit/rounding awareness: "45%" vs "0.45" is a mismatch).
-- Conflict detection relies on negation words; it misses quantitative disagreements.
+- Number matching is by value with simple rounding; units are not checked.
+- Conflict detection relies on negation and direction words; it misses differences in effect size.
 - Full text only for the Europe PMC open-access subset; PDF fallback is best-effort.
 - Study-type rules can misclassify (e.g. a review mentioning mice → `animal` is avoided only because
   review is checked first).
 - OpenAlex not integrated. Gold extraction dataset not yet built. Human answer scoring not yet done.
-- Discovery ranking does not prefer primary studies: on Q1 it returned reviews instead of the landmark RCTs.
-- Verifier retrieval can miss the one sentence holding a number (T1/T2), producing a false UNSUPPORTED.
+- Discovery still misses some landmark papers (donanemab trial on Q1, 2020 P-tau217 study on Q2).
 - Benchmarks were constructed by the developer with AI assistance — not reviewed by a domain expert.
 
 ---
@@ -276,6 +300,14 @@ and RAG). No comparison result is claimed. Human scoring of answers has not been
 | 8 GitHub & docs | ✅ README, BRAIN.md, public repository |
 
 ### Change log
+- **2026-12-22**: Accuracy fixes. (1) `clean()` removes real markup only, so text between `<` and `>` signs survives.
+  (2) Europe PMC: `sort=RELEVANCE` is answered with 503; removed, so the second source works for the first time.
+  (3) Numbers compared by value (`.22`=0.22, 0.5=0.50, 45%=0.45, `0·45`, rounding); counts like "1,995" are no longer
+  skipped as years. (4) Verifier is shown the best passages holding the claim's numbers, not the first one.
+  (5) Retracted papers excluded. (6) Discovery searches for original studies and limits reviews. (7) `narrative_review`
+  split from `meta_analysis_review`; MeSH species used; papers that only discuss a trial are not RCTs. (8) Evidence
+  strength counts independent sources: all systematic reviews together are one, narrative reviews none. (9) Conflicts
+  include opposite directions. (10) Answer sentences with numbers not in the cited evidence are removed.
 - **2026-12-14** — Free-tier hardening: `TokenBudget` (sliding 60 s TPM/OTPM window), per-call `max_tokens`,
   verifier judges all claims of a paper in **one** call (retrieval and rules still per claim; this cuts a
   6-paper run from ~25 to ~14 requests, given Groq's 100 requests/day), JSON-mode fallback, similarity rule exempts claims whose

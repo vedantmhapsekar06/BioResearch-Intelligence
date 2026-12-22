@@ -12,6 +12,7 @@ Everything here is deterministic (no LLM). Agents call into this module.
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import logging
 import os
@@ -105,14 +106,29 @@ _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\[])")
 _WS = re.compile(r"\s+")
 
 
+# Real markup only (<i>, </sup>, <p class="x">). A bare "<" is a comparison sign: "P < .05 ... P > .15"
+# must survive, otherwise everything between the two signs is lost.
+_TAG = re.compile(r"""</?[A-Za-z][\w:-]*(?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*/?>""")
+_THIN_THOUSANDS = re.compile("(?<=\\d)[\u2009\u202f\u00a0](?=\\d{3}(?!\\d))")  # "1 795" with a thin space
+
+
 def clean(text: Optional[str]) -> str:
-    return _WS.sub(" ", re.sub(r"<[^>]+>", " ", text or "")).strip()
+    text = html.unescape(_TAG.sub(" ", text or ""))
+    return _WS.sub(" ", _THIN_THOUSANDS.sub("", text)).strip()
 
 
 def split_sentences(text: str) -> list[str]:
     # protect common abbreviations that would otherwise break sentences
     protected = re.sub(r"\b(e\.g|i\.e|et al|vs|Fig|approx|ca)\.", lambda m: m.group(0).replace(".", "§"), text)
-    return [s.replace("§", ".").strip() for s in _SENT_SPLIT.split(protected) if len(s.strip()) > 15]
+    out: list[str] = []
+    for s in (x.replace("§", ".").strip() for x in _SENT_SPLIT.split(protected)):
+        if not s:
+            continue
+        if out and (len(s) <= 15 or len(out[-1]) <= 15):  # keep short fragments ("N = 412.") with a neighbour
+            out[-1] += " " + s
+        else:
+            out.append(s)
+    return out
 
 
 def chunk_paragraph(text: str, location: str, max_chars: int = 420) -> list[Passage]:
@@ -201,6 +217,8 @@ def parse_pubmed_xml(raw: str) -> list[Publication]:
             journal=art.findtext(".//Journal/Title"),
             pmid=pmid, pmcid=ids.get("pmc"), doi=ids.get("doi"),
             abstract="\n".join(sections) or None,
+            mesh_species=[d.text for d in art.findall(".//MeshHeadingList/MeshHeading/DescriptorName")
+                          if d.text in ("Humans", "Animals")],
             publication_types=[p.text for p in art.findall(".//PublicationTypeList/PublicationType") if p.text],
             source_db=["pubmed"], url=f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
             passages=passages,
@@ -213,8 +231,8 @@ def parse_pubmed_xml(raw: str) -> list[Publication]:
 # --------------------------------------------------------------------------- #
 def europepmc_search(query: str, page_size: int = 20) -> list[Publication]:
     raw = http().get(f"{EUROPEPMC}/search",
-                     {"query": query, "format": "json", "resultType": "core",
-                      "pageSize": page_size, "sort": "RELEVANCE"})
+                     # relevance is the default order; sending sort=RELEVANCE makes the API answer 503
+                     {"query": query, "format": "json", "resultType": "core", "pageSize": page_size})
     if not raw:
         return []
     try:
@@ -231,6 +249,7 @@ def europepmc_search(query: str, page_size: int = 20) -> list[Publication]:
             # Europe PMC marks structured abstracts with <h4>LABEL</h4>
             parts = re.split(r"<h4>(.*?)</h4>", abstract)
             if len(parts) > 1:
+                passages = [Passage(text=s, location="Abstract") for s in split_sentences(clean(parts[0]))]
                 for label, body in zip(parts[1::2], parts[2::2]):
                     passages += [Passage(text=s, location=f"Abstract: {label.title()}")
                                  for s in split_sentences(clean(body))]
@@ -337,6 +356,7 @@ def deduplicate(pubs: Iterable[Publication]) -> list[Publication]:
         m.full_text_available = m.full_text_available or p.full_text_available
         m.source_db = sorted(set(m.source_db) | set(p.source_db))
         m.publication_types = sorted(set(m.publication_types) | set(p.publication_types))
+        m.mesh_species = sorted(set(m.mesh_species) | set(p.mesh_species))
         if m.pmid:
             m.id = f"PMID:{m.pmid}"
         index.update({k: hit for k in keys})
@@ -397,7 +417,9 @@ def query_terms(text: str) -> list[str]:
 
 
 def rank_publications(question: str, pubs: list[Publication], keywords: list[str]) -> list[Publication]:
-    """Relevance = 0.7 * cosine(question, title+abstract) + 0.3 * keyword coverage.
+    """Relevance = mean of (0.7 * cosine(question, title+abstract) + 0.3 * keyword coverage)
+    and cosine(question, title). The title states a paper's main topic, whereas a long abstract
+    can mention the question's terms in passing.
 
     Papers without an abstract are penalised (they cannot be verified)."""
     if not pubs:
@@ -408,14 +430,16 @@ def rank_publications(question: str, pubs: list[Publication], keywords: list[str
     mat = Embedder.encode(docs)
     idx = faiss.IndexFlatIP(mat.shape[1])
     idx.add(mat)
-    sims, order = idx.search(Embedder.encode([question]), len(pubs))
+    qvec = Embedder.encode([question])
+    sims, order = idx.search(qvec, len(pubs))
+    title_sims = Embedder.encode([p.title for p in pubs]) @ qvec[0]
     sim_by_doc = {int(i): float(s) for s, i in zip(sims[0], order[0])}
     terms = sorted(set(query_terms(" ".join(keywords) + " " + question)))
     for i, p in enumerate(pubs):
         hay = docs[i].lower()
         matched = [t for t in terms if t in hay]
         coverage = len(matched) / max(len(terms), 1)
-        score = 0.7 * sim_by_doc.get(i, 0.0) + 0.3 * coverage
+        score = 0.5 * (0.7 * sim_by_doc.get(i, 0.0) + 0.3 * coverage) + 0.5 * float(title_sims[i])
         if not p.abstract:
             score *= 0.5
         p.relevance_score = round(score, 4)
@@ -423,8 +447,41 @@ def rank_publications(question: str, pubs: list[Publication], keywords: list[str
     return sorted(pubs, key=lambda p: p.relevance_score, reverse=True)
 
 
+def is_retracted(pub: Publication) -> bool:
+    """Retracted papers and the notices that retract them."""
+    types = " | ".join(pub.publication_types).lower()
+    return "retracted publication" in types or "retraction of publication" in types or \
+        bool(re.match(r"\W*(retracted|retraction)\b\s*(article|note|notice)?\s*:", pub.title, re.I))
+
+
+def drop_retracted(pubs: list[Publication]) -> tuple[list[Publication], list[str]]:
+    bad = [p for p in pubs if is_retracted(p)]
+    if not bad:
+        return pubs, []
+    return [p for p in pubs if not is_retracted(p)], \
+        [f"Excluded {len(bad)} retracted publication(s): {', '.join(p.id for p in bad)}."]
+
+
+# Relevance-sorted searches are dominated by reviews, so trials and other original studies get
+# their own searches. Titles are matched too: not every trial carries the PubMed trial type.
+_TRIALS = ('(randomized controlled trial[pt] OR clinical trial[pt] OR "randomized clinical trial"[ti] '
+           'OR "randomized controlled trial"[ti])')
+_NOT_ORIGINAL = "(review[pt] OR systematic review[pt] OR meta-analysis[pt] OR editorial[pt] OR comment[pt] OR letter[pt])"
+
+
+def search_with_primary_studies(query: str, per_source: int = 25) -> tuple[list[Publication], list[str]]:
+    """search_literature plus PubMed searches restricted to trials and to original studies."""
+    pubs, warnings = search_literature(query, per_source)
+    base = f"({query}) AND hasabstract[text]"
+    ids = pubmed_search(f"{base} AND {_TRIALS}", per_source) + \
+        pubmed_search(f"{base} NOT {_NOT_ORIGINAL}", per_source)
+    known = {p.pmid for p in pubs}
+    extra, w = drop_retracted(pubmed_fetch([i for i in dict.fromkeys(ids) if i not in known]))
+    return deduplicate(pubs + extra), warnings + w
+
+
 def search_literature(query: str, per_source: int = 15) -> tuple[list[Publication], list[str]]:
-    """Query PubMed and Europe PMC; returns deduplicated pubs and warnings."""
+    """Query PubMed and Europe PMC; returns deduplicated, non-retracted pubs and warnings."""
     warnings = []
     pm = pubmed_fetch(pubmed_search(f"({query}) AND hasabstract[text]", per_source))
     if not pm:
@@ -433,7 +490,8 @@ def search_literature(query: str, per_source: int = 15) -> tuple[list[Publicatio
     if not ep:
         warnings.append("Europe PMC returned no results (or was unreachable) for this query.")
     raw_total = len(pm) + len(ep)
-    pubs = deduplicate(pm + ep)
+    pubs, w = drop_retracted(deduplicate(pm + ep))  # after merging: either source may carry the flag
+    warnings += w
     log.info("search '%s': %d raw -> %d unique", query, raw_total, len(pubs))
     return pubs, warnings
 

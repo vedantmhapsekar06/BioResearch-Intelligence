@@ -8,25 +8,34 @@
       "systems": {
         "discovery_agent": {
           "retrieved": [
+            "36449413",
             "37955845",
-            "41985900",
-            "40442885",
-            "39865265",
-            "40639927",
-            "37357276"
+            "36544184",
+            "40437535",
+            "37295957",
+            "41985900"
           ],
           "unjudged": [],
-          "precision@6": 0.6666666666666666,
-          "recall@6_pooled": 0.6666666666666666,
+          "precision@6": 1.0,
+          "recall@6_pooled": 0.6,
           "mrr": 1.0,
-          "known_landmarks_found": []
+          "known_landmarks_found": [
+            "36449413"
+          ]
         },
         "plain_search": {
-          "retrieved": [],
+          "retrieved": [
+            "42784125",
+            "42862019",
+            "42015793",
+            "42564518",
+            "42786174",
+            "42688139"
+          ],
           "unjudged": [],
-          "precision@6": 0.0,
-          "recall@6_pooled": 0.0,
-          "mrr": 0.0,
+          "precision@6": 0.16666666666666666,
+          "recall@6_pooled": 0.1,
+          "mrr": 1.0,
           "known_landmarks_found": []
         }
       }
@@ -37,16 +46,16 @@
       "systems": {
         "discovery_agent": {
           "retrieved": [
-            "39711334",
-            "40156286",
-            "33585983",
             "38252443",
+            "40156286",
+            "39468767",
+            "39948000",
             "34418401",
-            "38382645"
+            "39711334"
           ],
           "unjudged": [],
-          "precision@6": 0.8333333333333334,
-          "recall@6_pooled": 0.625,
+          "precision@6": 1.0,
+          "recall@6_pooled": 0.6,
           "mrr": 1.0,
           "known_landmarks_found": []
         },
@@ -61,7 +70,7 @@
           ],
           "unjudged": [],
           "precision@6": 0.8333333333333334,
-          "recall@6_pooled": 0.625,
+          "recall@6_pooled": 0.5,
           "mrr": 1.0,
           "known_landmarks_found": [
             "32722745"
@@ -75,17 +84,17 @@
       "systems": {
         "discovery_agent": {
           "retrieved": [
-            "24176881",
-            "34907598",
-            "40679601",
-            "39710611",
-            "29154274",
-            "38437992"
+            "30420035",
+            "32067693",
+            "31699204",
+            "43077653",
+            "30367828",
+            "25048160"
           ],
           "unjudged": [],
           "precision@6": 0.6666666666666666,
-          "recall@6_pooled": 1.0,
-          "mrr": 1.0,
+          "recall@6_pooled": 0.5,
+          "mrr": 0.5,
           "known_landmarks_found": []
         },
         "plain_search": {
@@ -97,9 +106,7 @@
             "36964213",
             "37902139"
           ],
-          "unjudged": [
-            "40639927"
-          ],
+          "unjudged": [],
           "precision@6": 0.0,
           "recall@6_pooled": 0.0,
           "mrr": 0.0,
@@ -120,7 +127,14 @@
           "known_landmarks_found": []
         },
         "plain_search": {
-          "retrieved": [],
+          "retrieved": [
+            "42514979",
+            "39518892",
+            "36263121",
+            "33215285",
+            "36767008",
+            "34829888"
+          ],
           "unjudged": [],
           "precision@6": null,
           "recall@6_pooled": null,
@@ -132,14 +146,14 @@
   ],
   "mean_over_questions_with_relevant_papers": {
     "discovery_agent": {
-      "precision@6": 0.722,
-      "recall@6_pooled": 0.764,
-      "mrr": 1.0
+      "precision@6": 0.889,
+      "recall@6_pooled": 0.567,
+      "mrr": 0.833
     },
     "plain_search": {
-      "precision@6": 0.278,
-      "recall@6_pooled": 0.208,
-      "mrr": 0.333
+      "precision@6": 0.333,
+      "recall@6_pooled": 0.2,
+      "mrr": 0.667
     }
   },
   "judgments": "relevance_judgments.json (developer-judged from titles/abstracts, not expert-reviewed)"

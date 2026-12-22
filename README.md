@@ -76,7 +76,7 @@ report and no answer is invented.
 
 | Agent | Input | Output | Independent safeguards |
 |---|---|---|---|
-| **Literature Discovery** | question | ranked `Publication`s with located passages | relevance floor, dedup across PMID/PMCID/DOI/title, abstract required, preprints excluded |
+| **Literature Discovery** | question | ranked `Publication`s with located passages | relevance floor, dedup across PMID/PMCID/DOI/title, abstract required, preprints and retracted papers excluded, places reserved for original studies |
 | **Evidence Extraction** | one paper | `EvidenceRecord` with claims and verbatim quotes | missing values become `null`, rule-based study type, sample size turned into a checkable claim |
 | **Evidence Verification** | claim text + original paper | `VerificationResult` (status, passage, location, explanation, correction) | never sees the extractor's context; re-retrieves passages itself; rules can only make a verdict **stricter** |
 
@@ -122,7 +122,7 @@ BioResearch-Intelligence/
 │   ├── schemas.py        Pydantic models exchanged between agents
 │   └── evaluation.py     metrics, baselines, benchmark runner
 ├── frontend/             index.html · style.css · script.js
-├── tests/test_system.py  30 offline unit and integration tests
+├── tests/test_system.py  57 offline unit and integration tests
 ├── data/benchmark/       questions, claim benchmark, judgments, results
 ├── docs/images/          dashboard screenshots
 ├── BRAIN.md              engineering decisions and their reasoning
@@ -193,26 +193,34 @@ python -m backend.evaluation answers --questions Q1 Q2   # Basic LLM vs RAG vs f
 Baselines: **Basic LLM** (no retrieval), **Conventional RAG** (search, chunk, FAISS top-k, one LLM
 call), and the **proposed system**.
 
-### Results (Qwen3.8-27B via Groq, 2026-12-14)
+### Results (Qwen3.8-27B via Groq, 2026-12-22)
 
 **Claim verification**: 21 claims from 3 PubMed abstracts, including faithful claims, altered numbers,
 reversed directions, exaggerations, causal overclaims and unsupported statements.
 
 | Setup | Accuracy | Macro-F1 | Bad claims accepted as VERIFIED |
 |---|---|---|---|
-| Verification agent (own retrieval + LLM judge + rules) | **0.905** | **0.905** | 0% |
-| LLM-only baseline (whole abstract, single prompt) | 0.857 | 0.634 | 0% |
+| Verification agent (own retrieval + LLM judge + rules) | **1.00** (was 0.905) | **1.00** (was 0.905) | 0% |
+| LLM-only baseline (whole abstract, single prompt) | 0.952 (was 0.857) | 0.714 (was 0.634) | 0% |
 
 **Literature discovery**: precision and recall at 6 papers, pooled relevance judgments, questions Q1–Q3.
 
 | System | Precision@6 | Pooled recall@6 | MRR |
 |---|---|---|---|
-| Discovery agent (concept expansion + embedding re-ranking) | **0.72** | **0.76** | **1.00** |
-| Plain keyword search | 0.28 | 0.21 | 0.33 |
+| Discovery agent (concept expansion + embedding re-ranking) | **0.89** (was 0.72) | **0.57** (was 0.47) | 0.83 (was 1.00) |
+| Plain keyword search | 0.33 (was 0.28) | 0.20 (was 0.17) | 0.67 (was 0.33) |
 
-On the no-literature question (Q4) both systems correctly returned nothing. Observed weaknesses:
-- The discovery agent ranked reviews above the landmark lecanemab and donanemab RCTs.
-- Two verification errors came from the verifier retrieving the wrong passage.
+"Was" values are the 2026-12-14 version, re-scored against the same, now larger, set of relevance judgments
+(so its recall differs from the 0.76 first published). On the no-literature question (Q4) the agent
+correctly returned nothing; plain search returned six off-topic papers.
+
+What changed: both earlier verification errors came from a text-cleaning bug that deleted everything between
+`P < .05` and the next `>`, including the sentence being checked. Europe PMC had also been rejecting every
+search. Observed weaknesses:
+- The donanemab trial (Q1) and the 2020 P-tau217 landmark study (Q2) are still missed in the top 6.
+- On Q3 the first-ranked paper is not directly relevant (hence the lower MRR).
+- 21/21 on a benchmark this small, used while debugging, does not mean the verifier is error-free.
+- The ranking formula was chosen while looking at these same three questions, so expect lower scores on new ones.
 - The deterministic rules changed no verdict with this model.
 
 The benchmarks are small and were built by the developer, so these numbers are a sanity check, not
@@ -227,8 +235,8 @@ Full results, settings and failure analysis are in [`BRAIN.md`](BRAIN.md) §7 an
 
 - The LLM can miss or paraphrase findings; deterministic guards reduce but do not remove errors.
 - Groq and Gemini free tiers have rate limits; the client retries with backoff, so long runs can slow down. The question and paper text are sent to the chosen provider, so use `LLM_PROVIDER=ollama` to keep everything on your machine.
-- Number matching is lexical (no unit or rounding awareness).
-- Conflicts are detected through negation polarity, so quantitative disagreements can be missed.
+- Numbers are compared by value (`.22` = 0.22, 45% = 0.45, simple rounding), but units are not checked.
+- Conflicts are detected through negation and opposite-direction words, so disagreements in effect size can be missed.
 - Full text is available only for the Europe PMC open-access subset; other papers are checked against abstracts and labelled as such.
 - The benchmarks are small and were built by the developer with AI assistance. A domain expert has not reviewed them.
 - Human scoring of final answers and a gold extraction dataset are still pending.

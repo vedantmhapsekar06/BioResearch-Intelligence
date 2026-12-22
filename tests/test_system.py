@@ -392,6 +392,137 @@ def test_verification_is_batched_per_paper_and_causal_rewrite_is_clean():
     assert _CAUSAL.search("Amyloid induces tau spread")
 
 
+# --------------------------------------------------------------------------- #
+# Accuracy regressions
+# --------------------------------------------------------------------------- #
+def test_clean_keeps_text_between_comparison_signs():
+    raw = "A (P < .05). In cohort 2 the AUC was 0.96 (P &lt; .001), not CSF (P > .15). <i>APOE</i><sup>4</sup> x"
+    out = retrieval.clean(raw)
+    assert "AUC was 0.96 (P < .001)" in out and "<i>" not in out and "APOE 4 x" in out
+    assert retrieval.clean('<p class="a">n = 1\u2009795</p>') == "n = 1795"
+
+
+def test_short_sentence_fragments_are_not_dropped():
+    assert " ".join(retrieval.split_sentences("Adults were enrolled at ten sites. N = 412. Tau rose over time.")) == \
+        "Adults were enrolled at ten sites. N = 412. Tau rose over time."
+
+
+@pytest.mark.parametrize("num,source,expected", [
+    ("0.22", "not significant (P = .22)", True), ("0.5", "a change of 0.50 points", True),
+    ("45%", "accuracy was 0.45", True), ("0.45", "accuracy was 45%", True), ("0.45", "0·45 points", True),
+    ("0.96", "AUC 0.958", True), ("27%", "26.8% of patients", True), ("1795", "1,795 people", True),
+    ("-0.45", "difference, −0.45", True),
+    ("0.76", "AUC 0.96", False), ("0.5", "a change of 0.46", False), ("4.0%", "24.0% of patients", False),
+    ("22", "P = .22", False), ("2795", "1795 people", False), ("0.96", "AUC 0.97", False)])
+def test_numbers_are_compared_by_value(num, source, expected):
+    from backend.agents import number_in_source
+    assert number_in_source(num, source) is expected
+
+
+def test_counts_that_look_like_years_are_checked():
+    assert numbers_in("We enrolled 1,995 adults and 2000 participants in 2012.") == ["1995", "2000"]
+
+
+def test_verifier_shows_the_passage_that_matches_the_number_and_topic():
+    texts = [f"Plasma tau separated dementia from other diseases in analysis {w}." for w in
+             ("alpha", "beta", "gamma", "delta", "epsilon")]
+    texts += ["Unrelated imaging readout had a value of 0.96.",
+              "Clinical dementia versus controls: plasma tau AUC, 0.96."]
+    pub = make_pub("8", "t", None).model_copy(update={"passages": [Passage(text=t, location="Abstract") for t in texts]})
+    claim = Claim(id="c", publication_id=pub.id, statement="Plasma tau separated dementia from other diseases with AUC 0.96.")
+    _, hits, _ = EvidenceVerificationAgent._prepare(claim, pub, FakeIndex(pub.passages), " ".join(texts), False)
+    assert texts[-1] in [h[0].text for h in hits]
+
+
+def test_retracted_papers_are_excluded(monkeypatch):
+    bad = make_pub("66", "Amyloid star", "An abstract sentence that is long enough.", ptypes=["Retracted Publication"])
+    bad2 = make_pub("67", "RETRACTED: Tau study", "An abstract sentence that is long enough.")
+    monkeypatch.setattr(retrieval, "pubmed_search", lambda q, n=20: ["1"])
+    monkeypatch.setattr(retrieval, "pubmed_fetch", lambda ids: [AMY1, bad, bad2])
+    monkeypatch.setattr(retrieval, "europepmc_search", lambda q, n=20: [])
+    pubs, warns = retrieval.search_literature("x")
+    assert [p.id for p in pubs] == ["PMID:1"] and any("PMID:66, PMID:67" in w for w in warns)
+
+
+def test_europepmc_request_has_no_sort_parameter(monkeypatch):
+    seen = {}
+
+    class Http:
+        def get(self, url, params=None, **kw):
+            seen.update(params)
+            return '{"resultList": {"result": []}}'
+    monkeypatch.setattr(retrieval, "http", Http)
+    retrieval.europepmc_search("tau")
+    assert "sort" not in seen  # sort=RELEVANCE is answered with HTTP 503
+
+
+def test_ranking_prefers_papers_whose_title_matches(monkeypatch):
+    monkeypatch.setattr(retrieval.Embedder, "encode", staticmethod(fake_embed))
+    text = "Amyloid burden and cognitive decline were both measured."
+    on, off = make_pub("1", "Amyloid burden and cognitive decline", text), make_pub("2", "Surgery outcomes", text)
+    ranked = retrieval.rank_publications("Is amyloid burden related to cognitive decline?", [off, on], [])
+    assert [p.id for p in ranked] == ["PMID:1", "PMID:2"]
+
+
+def test_selection_reserves_room_for_original_studies():
+    from backend.agents import select_publications
+    revs = [make_pub(f"r{i}", f"Overview {i}", "x", ptypes=["Review"]) for i in range(6)]
+    trial = make_pub("t", "Drug trial", "x", ptypes=["Randomized Controlled Trial"])
+    for i, p in enumerate(revs):
+        p.relevance_score = 0.9 - i / 100
+    trial.relevance_score = 0.5
+    assert trial in select_publications([*revs, trial], 6)
+    assert len(select_publications(revs, 6)) == 6  # nothing else relevant: reviews may fill the list
+    assert len(select_publications([*revs, trial], 6)) == 6
+
+
+def test_study_classification_uses_title_and_mesh():
+    trial = make_pub("1", "Drug trial", "A randomized placebo-controlled trial. Earlier meta-analyses disagreed.")
+    assert classify_study(trial, None) == "human_rct"
+    assert classify_study(make_pub("1", "Tau", "x", ptypes=["Review"]), None) == "narrative_review"
+    assert classify_study(make_pub("1", "Tau: a meta-analysis", "x"), None) == "meta_analysis_review"
+    comment = make_pub("1", "Implications of approval", "Amyloid removal has long been pursued as a therapy for this "
+                       "disease. The drug slowed decline in a randomized placebo-controlled trial.")
+    assert classify_study(comment, None) != "human_rct"
+    assert classify_study(make_pub("1", "HDAC6 in toxicity", "x").model_copy(update={"mesh_species": ["Animals"]}),
+                          None) == "animal"
+    human = make_pub("1", "Tau cohort", "Building on work in mice, this cohort followed participants.")
+    human.mesh_species = ["Humans"]
+    assert classify_study(human, None) == "human_observational"
+
+
+def test_opposite_directions_conflict():
+    from backend.orchestrator import opposed
+    assert opposed("Lecanemab reduced cognitive decline.", "Lecanemab increased cognitive decline.")
+    assert not opposed("Lecanemab reduced cognitive decline.", "Lecanemab slowed cognitive decline.")
+    assert not opposed("Plasma tau increased with age.", "Hippocampal volume decreased in carriers.")
+    assert polarity("Tau, but not amyloid, predicted decline") == 1
+
+
+def test_reviews_are_not_independent_replication():
+    from backend.orchestrator import evidence_strength
+    from backend.schemas import Synthesis, SynthesisTheme, VerificationResult
+
+    def grade(*cats):
+        ids = [f"PMID:{i}" for i in range(len(cats))]
+        theme = SynthesisTheme(statement="x", claim_ids=[], publication_ids=ids, support="multiple_studies")
+        return evidence_strength(
+            [EvidenceRecord(publication_id=p, study_category=c) for p, c in zip(ids, cats)],
+            [VerificationResult(claim_id=p, publication_id=p, claim="x", status=VS.VERIFIED, explanation="") for p in ids],
+            Synthesis(multi_study_findings=[theme, theme]))[0]
+    assert grade("meta_analysis_review", "meta_analysis_review", "narrative_review") == "limited"
+    assert grade("meta_analysis_review", "human_observational") == "moderate"
+    assert grade("human_rct", "human_rct", "meta_analysis_review") == "substantial"
+
+
+def test_answer_sentences_with_untraceable_numbers_are_removed():
+    from backend.orchestrator import drop_ungrounded_sentences
+    lines = ["- Decline slowed by 0.45 points [P1] (study type: human rct)", "- AUC was 0.96 [P2]"]
+    out, warns = drop_ungrounded_sentences(
+        "Decline slowed by 0.45 points [P1]. Risk fell by 62% [P1]. The AUC was 0.96 [P1]. In 5 studies this held [P2].", lines)
+    assert out == "Decline slowed by 0.45 points [P1]. In 5 studies this held [P2]." and "Removed 2" in warns[0]
+
+
 def test_token_budget_waits_when_output_budget_is_spent(monkeypatch):
     from backend import agents
     budget = agents.TokenBudget(tpm=8000, otpm=1000)

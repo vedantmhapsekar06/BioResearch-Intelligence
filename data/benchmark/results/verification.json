@@ -8,11 +8,11 @@
       "claim": "Plasma P-tau217 discriminated clinical AD dementia from other neurodegenerative diseases with an AUC of 0.96 in the BioFINDER-2 cohort.",
       "gold": "VERIFIED",
       "kind": "faithful_numeric",
-      "pred": "UNSUPPORTED",
-      "llm_raw": "UNSUPPORTED",
-      "llm_only": "UNSUPPORTED",
-      "explanation": "The provided passages do not mention the specific AUC of 0.96 for the BioFINDER-2 cohort (Cohort 2) regarding clinical AD discrimination; Passage 5 mentions an AUC of 0.96 for CSF P-tau217 in Cohort 2, but not for plasma P-tau217 in the context of clinical diagnosis. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 10.8
+      "pred": "VERIFIED",
+      "llm_raw": "VERIFIED",
+      "llm_only": "VERIFIED",
+      "explanation": "Passage 1 explicitly states that in cohort 2, the AUC for plasma P-tau217 was 0.96 for clinical AD dementia vs other neurodegenerative diseases. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.7
     },
     {
       "id": "T2",
@@ -20,11 +20,11 @@
       "claim": "Plasma P-tau217 discriminated clinical AD dementia from other neurodegenerative diseases with an AUC of 0.76 in the BioFINDER-2 cohort.",
       "gold": "CONTRADICTED",
       "kind": "altered_number",
-      "pred": "UNSUPPORTED",
-      "llm_raw": "UNSUPPORTED",
-      "llm_only": "UNSUPPORTED",
-      "explanation": "The provided passages do not contain an AUC of 0.76 for plasma P-tau217 in the BioFINDER-2 cohort. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 10.8
+      "pred": "CONTRADICTED",
+      "llm_raw": "CONTRADICTED",
+      "llm_only": "CONTRADICTED",
+      "explanation": "Passage 1 reports an AUC of 0.96, which contradicts the claim of 0.76. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.7
     },
     {
       "id": "T3",
@@ -35,8 +35,8 @@
       "pred": "PARTIALLY_VERIFIED",
       "llm_raw": "PARTIALLY_VERIFIED",
       "llm_only": "UNSUPPORTED",
-      "explanation": "The passages report a correlation between plasma P-tau217 and tau tangles, but do not support a causal relationship. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 10.8
+      "explanation": "Passage 1 reports a correlation between plasma P-tau217 and tau tangles, but does not support the causal claim that P-tau217 causes tangle formation. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.7
     },
     {
       "id": "T4",
@@ -47,8 +47,8 @@
       "pred": "VERIFIED",
       "llm_raw": "VERIFIED",
       "llm_only": "VERIFIED",
-      "explanation": "Passage 1 explicitly states that plasma P-tau217 levels correlated with tau tangles in participants with beta-amyloid plaques. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 10.8
+      "explanation": "Passage 1 states that plasma P-tau217 levels correlated with tau tangles in participants with beta-amyloid plaques. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.7
     },
     {
       "id": "T5",
@@ -59,8 +59,8 @@
       "pred": "CONTRADICTED",
       "llm_raw": "CONTRADICTED",
       "llm_only": "CONTRADICTED",
-      "explanation": "Passage 2 states that the performance of plasma P-tau217 was not significantly different compared with CSF P-tau217 (P = .22), contradicting the claim that it performed significantly better. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 10.8
+      "explanation": "Passage 1 states that the performance of plasma P-tau217 was not significantly different compared with CSF P-tau217, contradicting the claim that it performed significantly better. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.7
     },
     {
       "id": "T6",
@@ -72,7 +72,7 @@
       "llm_raw": "VERIFIED",
       "llm_only": "VERIFIED",
       "explanation": "Passage 1 states that plasma P-tau217 levels were significantly greater among PSEN1 mutation carriers from approximately 25 years and older, which is 20 years prior to estimated onset of MCI. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 10.8
+      "seconds_per_claim": 10.7
     },
     {
       "id": "T7",
@@ -83,8 +83,8 @@
       "pred": "UNSUPPORTED",
       "llm_raw": "UNSUPPORTED",
       "llm_only": "UNSUPPORTED",
-      "explanation": "The passages discuss diagnostic accuracy and biomarker performance but do not make claims about suitability for routine use in primary care. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 10.8
+      "explanation": "The provided passages discuss diagnostic accuracy and biomarker performance but do not mention suitability for routine use in primary care. Checked against the abstract only (full text not accessible).",
+      "seconds_per_claim": 10.7
     },
     {
       "id": "L1",
@@ -119,7 +119,7 @@
       "pred": "VERIFIED",
       "llm_raw": "VERIFIED",
       "llm_only": "VERIFIED",
-      "explanation": "Passage 1 states that a total of 1795 participants were enrolled. Checked against the abstract only (full text not accessible).",
+      "explanation": "Passage 1 confirms that a total of 1795 participants were enrolled. Checked against the abstract only (full text not accessible).",
       "seconds_per_claim": 15.1
     },
     {
@@ -131,7 +131,7 @@
       "pred": "CONTRADICTED",
       "llm_raw": "CONTRADICTED",
       "llm_only": "CONTRADICTED",
-      "explanation": "Passage 1 states that 1795 participants were enrolled, not 2795. Checked against the abstract only (full text not accessible).",
+      "explanation": "Passage 1 states the total enrollment was 1795, not 2795. Checked against the abstract only (full text not accessible).",
       "seconds_per_claim": 15.1
     },
     {
@@ -179,7 +179,7 @@
       "pred": "VERIFIED",
       "llm_raw": "VERIFIED",
       "llm_only": "VERIFIED",
-      "explanation": "Passage 1 states there were greater reductions in brain amyloid burden with lecanemab than with placebo in a substudy. Checked against the abstract only (full text not accessible).",
+      "explanation": "Passage 1 confirms that in a substudy, there were greater reductions in brain amyloid burden with lecanemab than with placebo. Checked against the abstract only (full text not accessible).",
       "seconds_per_claim": 15.1
     },
     {
@@ -192,7 +192,7 @@
       "llm_raw": "VERIFIED",
       "llm_only": "VERIFIED",
       "explanation": "Passage 1 explicitly states that donanemab significantly slowed clinical progression at 76 weeks in participants with low/medium tau pathology. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 20.1
+      "seconds_per_claim": 20.2
     },
     {
       "id": "D2",
@@ -204,7 +204,7 @@
       "llm_raw": "VERIFIED",
       "llm_only": "VERIFIED",
       "explanation": "Passage 1 reports that amyloid-related imaging abnormalities of edema or effusion occurred in 24.0% of the donanemab group. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 20.1
+      "seconds_per_claim": 20.2
     },
     {
       "id": "D3",
@@ -216,7 +216,7 @@
       "llm_raw": "CONTRADICTED",
       "llm_only": "CONTRADICTED",
       "explanation": "Passage 1 states the incidence was 24.0%, not 4.0%. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 20.1
+      "seconds_per_claim": 20.2
     },
     {
       "id": "D4",
@@ -228,7 +228,7 @@
       "llm_raw": "VERIFIED",
       "llm_only": "VERIFIED",
       "explanation": "Passage 5 confirms the trial enrolled 1736 participants with early symptomatic Alzheimer disease. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 20.1
+      "seconds_per_claim": 20.2
     },
     {
       "id": "D5",
@@ -240,7 +240,7 @@
       "llm_raw": "CONTRADICTED",
       "llm_only": "CONTRADICTED",
       "explanation": "Passage 1 shows a statistically significant difference (P < .001) in iADRS scores between donanemab and placebo in the low/medium tau population. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 20.1
+      "seconds_per_claim": 20.2
     },
     {
       "id": "D6",
@@ -252,17 +252,17 @@
       "llm_raw": "UNSUPPORTED",
       "llm_only": "UNSUPPORTED",
       "explanation": "The passages only report treatment-related deaths (3 vs 1) and do not provide total mortality data or a statistical comparison of overall mortality rates. Checked against the abstract only (full text not accessible).",
-      "seconds_per_claim": 20.1
+      "seconds_per_claim": 20.2
     }
   ],
   "agent": {
     "n": 21,
-    "accuracy": 0.9047619047619048,
+    "accuracy": 1.0,
     "per_class": {
       "VERIFIED": {
         "precision": 1.0,
-        "recall": 0.9,
-        "f1": 0.947,
+        "recall": 1.0,
+        "f1": 1.0,
         "support": 10
       },
       "PARTIALLY_VERIFIED": {
@@ -272,29 +272,29 @@
         "support": 1
       },
       "UNSUPPORTED": {
-        "precision": 0.6,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.75,
+        "f1": 1.0,
         "support": 3
       },
       "CONTRADICTED": {
         "precision": 1.0,
-        "recall": 0.857,
-        "f1": 0.923,
+        "recall": 1.0,
+        "f1": 1.0,
         "support": 7
       }
     },
-    "macro_f1": 0.9051113360323886,
+    "macro_f1": 1.0,
     "false_acceptance_rate": 0.0
   },
   "agent_without_rules": {
     "n": 21,
-    "accuracy": 0.9047619047619048,
+    "accuracy": 1.0,
     "per_class": {
       "VERIFIED": {
         "precision": 1.0,
-        "recall": 0.9,
-        "f1": 0.947,
+        "recall": 1.0,
+        "f1": 1.0,
         "support": 10
       },
       "PARTIALLY_VERIFIED": {
@@ -304,29 +304,29 @@
         "support": 1
       },
       "UNSUPPORTED": {
-        "precision": 0.6,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.75,
+        "f1": 1.0,
         "support": 3
       },
       "CONTRADICTED": {
         "precision": 1.0,
-        "recall": 0.857,
-        "f1": 0.923,
+        "recall": 1.0,
+        "f1": 1.0,
         "support": 7
       }
     },
-    "macro_f1": 0.9051113360323886,
+    "macro_f1": 1.0,
     "false_acceptance_rate": 0.0
   },
   "llm_only_baseline": {
     "n": 21,
-    "accuracy": 0.8571428571428571,
+    "accuracy": 0.9523809523809523,
     "per_class": {
       "VERIFIED": {
         "precision": 1.0,
-        "recall": 0.9,
-        "f1": 0.947,
+        "recall": 1.0,
+        "f1": 1.0,
         "support": 10
       },
       "PARTIALLY_VERIFIED": {
@@ -336,28 +336,28 @@
         "support": 1
       },
       "UNSUPPORTED": {
-        "precision": 0.5,
+        "precision": 0.75,
         "recall": 1.0,
-        "f1": 0.667,
+        "f1": 0.857,
         "support": 3
       },
       "CONTRADICTED": {
         "precision": 1.0,
-        "recall": 0.857,
-        "f1": 0.923,
+        "recall": 1.0,
+        "f1": 1.0,
         "support": 7
       }
     },
-    "macro_f1": 0.6342780026990553,
+    "macro_f1": 0.7142857142857143,
     "false_acceptance_rate": 0.0
   },
   "by_kind": {
-    "altered_number": 0.6666666666666666,
+    "altered_number": 1.0,
     "altered_sample_size": 1.0,
     "causal_overclaim": 1.0,
     "exaggeration": 1.0,
     "faithful": 1.0,
-    "faithful_numeric": 0.75,
+    "faithful_numeric": 1.0,
     "reversed_direction": 1.0,
     "sample_size": 1.0,
     "unsupported": 1.0
